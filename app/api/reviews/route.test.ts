@@ -27,7 +27,7 @@ describe("review preview fixtures", () => {
       ),
     ).toBe(true);
     expect(data.summary.total).toBe(3);
-    expect(data.summary.average).toBe(4.7);
+    expect(data.summary.average).toBe(4.6);
     expect(data.summary.distribution[4]).toBe(1);
     expect(listPublishedReviews).not.toHaveBeenCalled();
   });

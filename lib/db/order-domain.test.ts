@@ -212,6 +212,30 @@ describe("SQL orders and fulfilment", () => {
 });
 
 describe("SQL shipment ownership and durable receipts", () => {
+  it("preserves pending manual history without exposing its frozen message in the dashboard", async () => {
+    await domain.reserve(pending());
+    const accepted = await domain.reserve(pending("order-1", "987654321"));
+    await domain.accept({
+      ...publicReceipt(accepted),
+      status: "accepted",
+      id: "accepted-history",
+      acceptedAt: at,
+    });
+    expect(await domain.history(email.toUpperCase())).toHaveLength(2);
+    const page = await listOrders(1);
+    expect(page.orders[0].history).toHaveLength(1);
+    expect(page.orders[0].history[0]).toMatchObject({
+      status: "pending",
+      source: "manual",
+      trackingNumber: "123456789",
+    });
+    expect(page.orders[0].history[0]).not.toHaveProperty("message");
+    expect((await domain.history(email)).find((receipt) => receipt.status === "pending"))
+      .toHaveProperty("message.text", "Original");
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
   it("serializes competing order reservations and preserves the first frozen message", async () => {
     const [a, b] = await Promise.all([
       domain.reserve(pending("order-1")),

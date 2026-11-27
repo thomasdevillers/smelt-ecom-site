@@ -35,7 +35,8 @@ async function main() {
   if (!apiKey || !from || from.includes("@resend.dev") || !password)
     throw new Error("Verified sender, Resend key and admin password required.");
   // Production secrets are not printed or copied into the campaign log. The live
-  // order API accesses Paystack; a local test Paystack key must never select buyers.
+  // order API selects the authoritative order store; a local test Paystack key
+  // must never select buyers. Campaign receipts remain in Redis until Phase 6.
   const production = parseEnv(await readFile(`${DIRECTORY}/production.env`, "utf8"));
   for (const name of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]) {
     if (!production[name] || production[name] === "[SENSITIVE]")
@@ -66,20 +67,28 @@ async function main() {
     return response.json();
   }
   try {
-    const orders: CompletedCustomerOrder[] = [];
-    const first = await api("orders?view=completed&page=1&sort=oldest");
-    if (!Number.isSafeInteger(first.pageCount) || !Array.isArray(first.orders))
-      throw new Error("Invalid completed-order response.");
-    orders.push(...first.orders);
-    for (let page = 2; page <= first.pageCount; page++) {
-      const result = await api(`orders?view=completed&page=${page}&sort=oldest`);
-      if (result.page !== page || result.total !== first.total || !Array.isArray(result.orders))
-        throw new Error("Completed orders changed during preparation; rerun before sending.");
-      orders.push(...result.orders);
+    async function completedOrders(search = "") {
+      const orders: CompletedCustomerOrder[] = [];
+      const query = new URLSearchParams({ view: "completed", sort: "oldest", search });
+      const first = await api(`orders?${query}&page=1`);
+      if (!Number.isSafeInteger(first.pageCount) || !Array.isArray(first.orders))
+        throw new Error("Invalid completed-order response.");
+      orders.push(...first.orders);
+      for (let page = 2; page <= first.pageCount; page++) {
+        const result = await api(`orders?${query}&page=${page}`);
+        if (result.page !== page || result.total !== first.total || !Array.isArray(result.orders))
+          throw new Error("Completed orders changed during preparation; rerun before sending.");
+        orders.push(...result.orders);
+      }
+      if (
+        orders.length !== first.total ||
+        orders.some((order) => !order.completedAt) ||
+        new Set(orders.map((order) => order.reference)).size !== orders.length
+      )
+        throw new Error("Could not confirm the entire audience against live completion records.");
+      return orders;
     }
-    const completed = await db.hgetall<Record<string, string>>("smelt:orders:completed:v1:live");
-    if (orders.length !== first.total || orders.some((order) => !completed?.[order.reference]))
-      throw new Error("Could not confirm the entire audience against live completion records.");
+    const orders = await completedOrders();
     const { customers, invalidEmails } = customerThankYouAudience(orders);
     const records = (await db.hgetall<Record<string, Receipt>>(RECEIPTS)) || {};
     const suppressed = new Set<string>();
@@ -175,10 +184,14 @@ async function main() {
         throw new Error("Date changed; stop and recheck quota.");
       const hash = digest(customer.email);
       // Recheck completion and suppression immediately before freezing a send.
-      const liveCompleted = await db.hgetall<Record<string, string>>(
-        "smelt:orders:completed:v1:live",
-      );
-      if (!customer.references.some((reference) => liveCompleted?.[reference])) continue;
+      const liveCompleted = await completedOrders(customer.email);
+      if (
+        !liveCompleted.some(
+          (order) =>
+            order.email === customer.email && customer.references.includes(order.reference),
+        )
+      )
+        continue;
       if (await db.get(`smelt:cart-email:v1:live:suppressed:${hash}`)) continue;
       const message = customerThankYouEmail(customer.name);
       // Keep the hand-typed appearance while giving buyers an explicit opt-out.

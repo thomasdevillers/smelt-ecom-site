@@ -236,7 +236,6 @@ export function orderDomain(db: Database, environment: PaymentMode) {
             and(
               eq(s.shipments.environment, environment),
               eq(s.shipments.email, email.toLowerCase()),
-              eq(s.shipments.status, "accepted"),
             ),
           )
           .orderBy(desc(s.shipments.startedAt))
