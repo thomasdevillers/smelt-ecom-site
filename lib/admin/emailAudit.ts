@@ -8,6 +8,7 @@ import { adminStore, AdminError, digest } from "./store";
 import { stockScope } from "../inventory/stockEnvironment";
 import { verifyTransaction } from "../payments/paystack";
 import { orderNotificationStore, sqlOrderNotifications } from "../orderNotificationPersistence";
+import { assertEmailAuditWritable, emailAuditStore, sqlEmailAudit } from "../emailAuditPersistence";
 
 export type ReceiptState = "accepted" | "pending" | "missing";
 export interface EmailIssue {
@@ -51,6 +52,7 @@ const state = (receipt: { status?: string } | null | undefined): ReceiptState =>
       : "missing";
 
 export async function runEmailAudit(now = Date.now()): Promise<EmailAuditReport> {
+  assertEmailAuditWritable();
   const db = adminStore();
   const ledger =
     (await db.hgetall<Record<string, Allocation>>(`smelt:preorders:v1:${stockScope()}:orders`)) ??
@@ -122,7 +124,8 @@ export async function runEmailAudit(now = Date.now()): Promise<EmailAuditReport>
     checked: paid.length,
     issues,
   };
-  await db.set(reportKey(), report);
+  if (emailAuditStore() === "postgres") await (await sqlEmailAudit()).save(report);
+  else await db.set(reportKey(), report);
   if (issues.length)
     console.warn(
       "Email audit found orders without accepted notifications",
@@ -133,6 +136,7 @@ export async function runEmailAudit(now = Date.now()): Promise<EmailAuditReport>
 
 /** Latest snapshot without issues the team has marked handled, or null before the first run. */
 export async function getEmailAudit(): Promise<EmailAuditReport | null> {
+  if (emailAuditStore() === "postgres") return (await sqlEmailAudit()).get();
   const db = adminStore();
   const [report, handled] = await Promise.all([
     db.get<EmailAuditReport>(reportKey()),
@@ -146,5 +150,10 @@ export async function getEmailAudit(): Promise<EmailAuditReport | null> {
 export async function markEmailIssueHandled(reference: unknown): Promise<void> {
   if (typeof reference !== "string" || !REFERENCE.test(reference))
     throw new AdminError("Invalid order reference.");
+  assertEmailAuditWritable();
+  if (emailAuditStore() === "postgres") {
+    await (await sqlEmailAudit()).handled(reference, new Date().toISOString());
+    return;
+  }
   await adminStore().hsetnx(handledKey(), reference, new Date().toISOString());
 }

@@ -108,8 +108,8 @@ pause transcript mutations, reconcile/roll forward, verify, then resume.
 
 ### Order-confirmation receipt/outbox candidate
 
-The next independently staged slice is implemented but **not selected in
-production**. `ORDER_NOTIFICATION_STORE` defaults to Redis; switching requires
+The next independently staged slice is implemented and **paused on Redis for
+final reconciliation**, not yet selected on SQL. `ORDER_NOTIFICATION_STORE` defaults to Redis; switching requires
 SQL orders/payments. `ORDER_NOTIFICATIONS_PAUSED` fences senders and the new
 authenticated `/api/cron/order-notifications` worker. Financial guards, stock
 allocations and voucher ledgers are unchanged.
@@ -132,7 +132,21 @@ allocations and voucher ledgers are unchanged.
   verified exactly and ran the worker with **zero sends**.
 - The full local suite passes **995 tests, 32 skipped**. The ordinary workspace
   typecheck still encounters pre-existing duplicate `.next/types` artifacts;
-  clean candidate build/TypeScript remains a separate gate.
+  a clean credential-free production build/TypeScript passed for committed source
+  `307c682a0ac5bbb06bd4aa964d4b916db1058c81`.
+- Migration `0007` applied; eight schema migrations are now applied. Actual Neon
+  synthetic enqueue/claim/accept/hold validation passed in a rolled-back
+  transaction, with no remaining synthetic rows or provider calls.
+- Bulk imported and exactly verified all **422 accepted receipts**, zero
+  mismatches. Redis remains authoritative until the final paused gates pass.
+- Paused deployment `dpl_ANLLis49dPQCK24obn5qSgvuwJYv` ready **18:38:36 UTC**;
+  notification senders, order mutations and payment processing are paused, while
+  SQL payment ingestion stays open. Existing SQL authority and conversation
+  availability are unchanged. Authenticated dashboard, exact CSV, review and
+  conversation DTOs match the baseline; paused worker probes pass.
+- A signed unsupported synthetic event was acknowledged twice and stored once
+  with zero processing attempts while paused; invalid signatures and the
+  superseded deployment returned 401. No real payment actions were invoked.
 
 Cutover must pause notifications, order mutations and payment processing together
 while retaining SQL ingestion; drain old invocations, refresh/reconcile sources,
@@ -140,6 +154,18 @@ verify, select SQL while paused, then resume only after private acceptance.
 Initial imports may not run once SQL is authoritative; subsequent changes
 require a paused exact-baseline reconciliation. Historical receipts are never
 enqueued, and no new retry windows are granted.
+
+### Next audit-history slice (local only)
+
+The latest email-audit snapshot and permanent handled markers have an independent
+opt-in SQL adapter (`EMAIL_AUDIT_STORE`, `EMAIL_AUDIT_PAUSED`), importer and
+synthetic tests. Unapplied migration `0008_email_audit_history` adds two tables.
+The read-only 18:38 UTC capture plans **one report and one handled marker**, with
+zero quarantines; planning does not call Paystack or send email. Latest full suite:
+**1,009 passed, 32 skipped**, full lint passed. This work is **not** part of pinned
+notification deployment `307c682` and does not change production authority.
+The purchase ledger read remains Redis until Phase 7; receipt reads already follow
+the independently selected order-notification store.
 
 | Family | Keys in capture |
 | --- | ---: |

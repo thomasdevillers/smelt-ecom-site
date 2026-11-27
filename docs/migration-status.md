@@ -1,6 +1,11 @@
 # Storage migration status
 
-Last production verification: **27 November 2026, 17:58 UTC**.
+Last production verification: **27 November 2026, 18:39 UTC**.
+
+**Temporary cutover pause:** deployment `dpl_ANLLis49dPQCK24obn5qSgvuwJYv`
+currently pauses order mutations, payment processing and order confirmations
+for the receipt cutover. SQL ingestion is open. The earlier resumed deployment
+below is historical; follow the Phase 6 runbook before resuming.
 
 ## Current outcome
 
@@ -36,10 +41,15 @@ paused/reconciled and verified with zero drift; original activity starts the
 90-day deadline. Seven schema migrations are applied. Source `4cfcced` and its
 clean production build pass; **960 tests passed, 32 skipped**.
 Receipt/outbox and remaining communication paths are still on Redis.
-The first receipt/outbox candidate now passes **995 tests, 32 skipped** and a
+The first receipt/outbox candidate now passes **995 tests, 32 skipped**, a clean
+production build/TypeScript and a
 side-effect-free rehearsal of all **422 accepted order-confirmation receipts**,
-with zero quarantines or historical sends. Migration `0007` and the runtime
-selection are not yet applied; clean build and paused cutover gates remain.
+with zero quarantines or historical sends. Migration `0007` is applied; all 422
+receipts are bulk imported and exactly verified. Production is temporarily paused
+on source `307c682`, deployment `dpl_ANLLis49dPQCK24obn5qSgvuwJYv`, for the
+300-second drain/final reconciliation. Order mutations/payment processing are
+paused, but SQL ingestion stays open. Notification SQL selection/resume remains
+gated; do not promote old code or flip existing SQL domains back to Redis.
 See [Phase 6 scope and runbook](archive/migration/neon-redis-phase-6.md).
 
 Neon recovery remains unverified with the risk accepted for this cutover.

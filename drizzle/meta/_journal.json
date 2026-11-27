@@ -57,6 +57,13 @@
       "when": 1795802955177,
       "tag": "0007_order_notification_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795804846999,
+      "tag": "0008_email_audit_history",
+      "breakpoints": true
     }
   ]
 }
