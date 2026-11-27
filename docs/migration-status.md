@@ -1,30 +1,202 @@
 # Storage migration status
 
-Last source-document consolidation: **26 November 2026**. Production has not been reconfigured or independently re-queried during this repository cleanup.
+Last production verification: **27 November 2026, 17:15 UTC**.
 
-## Latest recorded state
+## Current outcome
+
+**Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
+Production deployment `dpl_AQqdZdNeUu2HEEqjBcU5x4356mPs` is ready with
+`ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
+Reviews/custom designs remain on Neon. Operator store/pause settings were
+updated without changing the ordinary local test Paystack key.
+
+- Imported and verified **339 orders, 243 shipments and 10 refunds**, with zero
+  quarantines/mismatches. One earlier order stub is retained separately.
+- Admin reads show the same **1 active and 235 completed successful orders**;
+  exact CSV, all order/history details, search, filters, pagination and preorder
+  totals match the pre-cutover baseline.
+- Live discovery, event processing and reconciliation passed; no historical
+  purchase effects were attempted. Two held backfilled payments were read-only
+  audited: both already had accepted customer/owner confirmation receipts and
+  paid allocations, with no voucher or SQL external attempt. Both were
+  acknowledged with retained evidence, **not retried**. Final queue: two done
+  reconciled events, one ignored synthetic probe, zero held/pending events.
+- **242 accepted shipments and one existing pending manual receipt** remain
+  preserved. Its original pending state/deadline was not reset.
+- Existing reviews/photos/custom links and checkout passed read checks.
+  **933 tests passed, 32 skipped**, clean production build/TypeScript and
+  changed-file lint passed.
+- Fixes are retained in local commit **`a09ead9`** on top of the preserved
+  `b8be1f0` review fix. Nothing has been pushed during this migration session.
+
+**Next owner gates for Phase 6:** classify **455 unnamespaced communication
+keys** (233 customer confirmations, 189 owner confirmations and 33 follow-ups)
+as live/test, and approve explicit saved-conversation retention. These are
+separate from the already-approved shipping ownership decision. No Phase 6/7
+runtime switch or Redis retirement is approved by those earlier decisions.
+
+Neon recovery remains unverified with the risk accepted for this cutover.
+Controlled real-provider new-payment/fulfilment write-lifecycle acceptance,
+extended monitoring and later-domain migrations remain outstanding.
+
+The chronological preflight/cutover notes below preserve intermediate states;
+the current outcome and authority table govern any continuation.
+
+## Resume preflight — 27 November 2026
+
+The owner requested continuing the migration and authorised access through the
+existing local Neon/Redis credentials and Vercel login. Read-only checks confirmed:
+
+- Neon is reachable over certificate-verified TLS; the versioned migration runner
+  reports **zero pending migrations**.
+- The Vercel project is accessible. Production project settings still select
+  `REVIEW_CUSTOM_STORE=postgres`, `REVIEW_CUSTOM_PAUSED=false`, with order/payment
+  store and pause variables unset (Redis/legacy defaults). Redis credentials match
+  the local connection. `CRON_SECRET` is configured; sensitive Neon/admin values
+  cannot be retrieved for comparison.
+- The current repository suite passes **931 tests, 32 skipped**. A credential-free
+  build of committed HEAD in an isolated directory passes, including TypeScript.
+  The ordinary workspace typecheck still fails on pre-existing duplicate/stale
+  generated `.next/types` files; none were deleted.
+
+The fresh encrypted read-only capture completed at **16:37 UTC**:
+
+- **339 live transactions**, 10 refunds and zero disputes.
+- **243 distinct shipments**, 243 completion dates and 133 manual review-message
+  dates. Shipping ownership is unresolved for **699 Redis keys and 25 local
+  receipts (724 sources)**.
+- An offline hypothetical all-live assessment has zero remaining rejects and
+  zero conflicting shipment aliases. Of the 243 shipment pairs, 218 have explicit
+  references in the live capture and 25 have email-only matches. This assessment
+  is **not** an approved ownership map or permission to invent order links.
+- Neon still has six applied migrations and 142 live order stubs, with **zero
+  enriched orders**. `pg_trgm` is installed.
+- The new encrypted Redis baseline passed isolated native restore verification:
+  **1,996 keys restored**, zero expired keys skipped, and **199 local-file
+  checksums verified**. This does not establish Neon recovery or restore files.
+- Production is ready on commit `b8be1f0` (`Review fix`), one commit ahead of the
+  checked repository HEAD `29e95d5`. Its review fix must be preserved in any
+  deployment; the clean build above tested repository HEAD, not that newer
+  production commit. Full repository ESLint and `git diff --check` also passed.
+
+Private evidence is under `.local/migration/phase5-preflight-1795797290719/`
+and `.local/migration/2026-11-27T16-34-55-258Z/`; the encrypted hypothetical
+assessment is explicitly marked unapproved. Source matching and the instruction
+to continue are not treated as proof that ambiguous records are live.
+
+**Owner decision received:** all shipping records, including the 25 manual
+shipments, are live. The owner explicitly approved continuing this order/payment
+migration without verified Neon recovery and accepted holding ambiguous external
+attempts for manual review. The private approved ownership map covers all 724
+sources; the reviewed plan has **339 orders, 243 shipments and zero quarantines**.
+Its digest is
+`4243912f970fff0eef2771b300a3579997fc8de64bf88e40a6155374fe1b6d85`.
+
+The side-effect-free bulk import was started. Runtime authority is still
+Redis/legacy until the paused final reconciliation and cutover pass. A normal
+admin login now succeeds after the owner updated the private local credential;
+the pre-cutover dashboard baseline reports **1 active and 235 completed successful
+orders**, zero outstanding preorder orders, and 26 published reviews. The
+baseline CSV and private dashboard snapshots are retained encrypted.
+
+The exact deployed `b8be1f0` source also passes a clean production build. Its
+suite has **931 passed, 32 skipped and one stale review-preview assertion**:
+the deployed review-average change truncates to 4.6 while that older assertion
+still expects 4.7. This is distinct from the all-green repository-HEAD suite;
+the deployed review change will not be reverted as part of migration.
+
+**Cutover in progress:** a same-source redeploy preserving `b8be1f0` is ready as
+`dpl_GVuL2kGiAEG3mH92QUYk6ngZuETs` at **16:51 UTC**, with
+`ORDER_STORE=redis`, `ORDER_PAUSED=true`, `PAYSTACK_EVENT_STORE=postgres`,
+`PAYSTACK_EVENT_PAUSED=true`. Durable ingestion must remain available while
+workers/fulfilment are paused. Do not switch back to legacy after acknowledging
+SQL events; retain the pause and reconcile/roll forward if a later gate fails.
+
+The bulk copy completed: **582 groups inserted (339 orders and 243 shipments)**.
+All 10 captured refunds were separately imported and verified without provider
+actions. Two paused captures show zero order/shipping/local-receipt changes, and
+their full domain plans match the bulk plan exactly after excluding only the
+capture-level metadata and order observation timestamps. No records/checkpoints
+were cleared or rewritten to manufacture agreement. Original observation times
+remain valid for the identical imported values; the newer encrypted source
+captures provide final comparison evidence. Full destination verification and a
+post-drain live source check are running before authority is switched.
+
+The signed synthetic unsupported-event probe was durably acknowledged twice
+but persisted once, with zero worker attempts while paused. This confirms the
+deployed and operator Neon connections reach the same database. A validly signed
+unsupported probe against the superseded deployment returned 401. Public-review,
+photo and custom-link read checks passed: all 26 published reviews match SQL and
+the custom link does not expose its token. There is no longer an unpublished
+review/photo fixture in production, so a new pending-photo privacy check is **not
+claimed**; a nonexistent-photo request returned 404.
+
+The thank-you campaign CLI's remaining direct Redis completion reads were found
+during the operator audit. It now reads/rechecks completion through the
+authenticated production order API instead; campaign receipts remain Redis
+pending Phase 6. The CLI was not run and no campaign messages were sent.
+
+Destination verification passed against a coherent read-only Neon snapshot at
+**17:02 UTC**, copied only into disposable RAM and checked using the existing
+`verifyOrderPlan` implementation: **339 orders, 243 shipments, zero mismatches**.
+Currency/status totals in minor units: ZAR success **22,024,700**, failed
+**7,442,600**, reversed **630,000**. The ordinary remote verifier independently
+passed with the same totals and zero mismatches.
+The final live Redis source check started **516 seconds after the paused
+deployment** and matched all **701 domain keys plus 25 local receipts**, with no
+instability. Selecting SQL reads/writes while keeping workers paused is now in
+progress; do not resume before authenticated live acceptance passes.
+
+The first paused-SQL dashboard comparison caught one missing pending manual
+receipt in history: the record was present in SQL but the history adapter
+incorrectly filtered to accepted receipts. The domain remained paused. Removing
+that filter and adding a regression test restores legacy dashboard behavior
+without exposing frozen messages or making the old pending send retryable.
+The operator campaign completion-read fix and stale review-preview assertion
+were included in the isolated candidate. **933 tests pass, 32 skipped**, ESLint
+passes and a credential-free production build including TypeScript passes.
+
+Paused fix deployment: `dpl_9X6J23w3deETa2imXr8m1f7f2Rpr`, ready **17:09 UTC**.
+It preserves base commit `b8be1f0` plus four explicitly selected, tested source/
+test files; no source commit/push was created for this patch. Its retained patch
+SHA-256 is `b97ed3d497bdbf29fdff1234c6acf883b4e118589af3d136d05b38d057b50c1d`.
+The local branch was fast-forwarded to the already-deployed review fix without
+discarding working changes.
+
+Authenticated paused-SQL acceptance passed at **17:10 UTC**: all order details
+and histories match the paused Redis baseline, CSV bytes match exactly,
+search/missing-search, pagination, preorder totals and public review API match,
+and fulfilment mutations plus payment workers remain paused. The SQL resume
+redeploy is now in progress.
+
+## Current authority
 
 | Domain | Recorded authority | Evidence |
 | --- | --- | --- |
 | Reviews/custom designs | Neon; `REVIEW_CUSTOM_STORE=postgres` | [21 November cutover](archive/migration/neon-redis-cutover.md) |
-| Orders/completion/shipping | Paystack + Redis; `ORDER_STORE` unset/default `redis` | [23 November status](archive/migration/neon-redis-phase-5.md) |
-| Payment event processing | Legacy; `PAYSTACK_EVENT_STORE` unset/default `legacy` | Same status |
-| Research | Neon schema applied; latest document says application deployment outstanding | Same status |
+| Orders/completion/shipping | Neon; `ORDER_STORE=postgres`; Paystack remains payment authority | [27 November cutover](archive/migration/neon-redis-phase-5.md#production-cutover--27-november-2026) |
+| Payment event processing | Neon durable inbox/guards; `PAYSTACK_EVENT_STORE=postgres` | Same status |
+| Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
 | Inventory, locks, sessions, notification receipts | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Six SQL migrations are recorded as applied. Order tables and durable-event code existing in the repository do **not** mean orders have been cut over. Review/design production recovery remains unverified in the recorded evidence.
+Six SQL migrations are applied; zero pending. Orders have now actually been
+imported, verified and cut over, not merely provisioned. Neon recovery remains
+unverified under the explicitly accepted limitation.
 
 ## Outstanding production work
 
-1. Confirm actual deployed commit and current store switches.
-2. Complete production backup/restore verification and shipping-record ownership decisions.
-3. Take fresh captures, import/reconcile orders, and resolve quarantined/mismatched records.
-4. Drain writers and perform the documented paused order/event cutover.
-5. Verify payment ingestion, order search/pagination, shipping, and notification behavior against providers.
-6. Retire obsolete Redis business adapters and switches only after reconciliation and the retention window. Redis operational state remains necessary.
+1. Resolve Phase 6 communication ownership and conversation-retention decisions.
+2. Implement/import/cut over communication history, consent and durable jobs/outbox.
+3. Migrate inventory, preorders, coupons and vouchers with transactional invariants.
+4. Complete provider write-lifecycle acceptance, extended monitoring and recovery/
+   post-write rollback exercises without claiming read checks prove those gates.
+5. Retire migrated Redis keys/adapters only after reconciliation, retention and
+   explicit approval. Redis operational state, Blob and R2 remain necessary.
 
-These steps cannot be replaced by deleting legacy files or flipping defaults. This cleanup retains working adapters and migration tooling. The Postgres order path already performs database pagination; the Redis dashboard path still loads provider history and remains a scaling limitation until cutover.
+These steps cannot be replaced by deleting legacy files or flipping defaults.
+The live order dashboard now uses indexed SQL pagination. Legacy business keys
+remain retained; no key/file cleanup or provider-credential removal was performed.
 
 ## References
 

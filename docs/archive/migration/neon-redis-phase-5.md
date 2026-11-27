@@ -1,5 +1,111 @@
 # Phase 5 — order records and fulfilment
 
+## Production cutover — 27 November 2026
+
+**Orders, completion/review-message dates, shipping and durable payment ingestion
+are live on Neon.** Production resumed at **17:11 UTC**, deployment
+`dpl_AQqdZdNeUu2HEEqjBcU5x4356mPs`, with:
+
+```dotenv
+ORDER_STORE=postgres
+ORDER_PAUSED=false
+PAYSTACK_EVENT_STORE=postgres
+PAYSTACK_EVENT_PAUSED=false
+```
+
+The owner explicitly confirmed all 724 shipping sources are live (699 Redis keys
+and 25 local receipts), accepted proceeding without verified Neon recovery, and
+accepted conservative manual-review handling rather than replaying ambiguous
+external actions. The updated private local admin credential was verified by
+normal login/logout. Production credentials were not published or copied into
+build sources; the operator's ordinary local test Paystack mode was not changed.
+
+### Import, freeze and source reconciliation
+
+- Fresh encrypted baseline: **1,996 Redis keys and 199 local artifacts**;
+  isolated native restore/checksum verification passed.
+- Imported **339 orders and 243 shipments (582 checkpointed groups)** with zero
+  quarantines. Existing Phase 4 references/customer/file ownership were retained.
+  One existing live order stub outside the payment capture remains intact.
+- Imported and verified **10 refunds** (nine processed, one failed), with zero
+  disputes. Adjustment flags preserve original payment totals; no refund was
+  initiated at Paystack.
+- Bulk plan digest:
+  `4243912f970fff0eef2771b300a3579997fc8de64bf88e40a6155374fe1b6d85`.
+- Two paused captures and a final live check after the drain window matched all
+  **701 domain keys and 25 local receipts**. The final capture's domain values,
+  ownership decisions, aliases and local evidence exactly match the bulk plan.
+  Only capture metadata/observation timestamps differ; original valid observation
+  times were retained. No business row or checkpoint was cleared/replaced to force
+  a match.
+- Both the ordinary remote verifier and the same verifier against a coherent
+  read-only Neon snapshot copied only to disposable RAM passed:
+  **339 orders, 243 shipments, zero mismatches**. ZAR totals in minor units:
+  success **22,024,700**, failed **7,442,600**, reversed **630,000**.
+- Durable ingestion was enabled while fulfilment/workers stayed paused. Invalid
+  signatures were rejected; two identical signed unsupported synthetic probes
+  persisted one pending event, with zero attempts during the pause. This also
+  confirmed that deployed/operator Neon connections reach the same database.
+  A validly signed unsupported probe against the superseded deployment returned
+  401. No matching legacy local operator writers were found.
+
+### Live acceptance and source fixes
+
+- Paused comparison found a real parity bug: pending manual shipping history was
+  stored but filtered out by the SQL adapter. The pause was retained, the filter
+  was removed and a regression test verifies history visibility without exposing
+  frozen messages. The old pending receipt's retry deadline was not restarted.
+- The thank-you campaign CLI no longer reads stale Redis completion dates; it
+  reads/rechecks the authenticated production order API. Its campaign receipts
+  remain Redis until Phase 6. No campaign send was run.
+- Preserved the deployed `b8be1f0` review fix, corrected its stale preview-test
+  expectation, and retained the four-file source patch privately with SHA-256
+  `b97ed3d497bdbf29fdff1234c6acf883b4e118589af3d136d05b38d057b50c1d`.
+  The tested fixes are now local commit **`a09ead9`**; no push was performed.
+  The isolated deployment's base/source hashes identify the same code.
+- **933 tests passed, 32 skipped**; changed-file ESLint and clean credential-free
+  production build/TypeScript passed. Ordinary workspace typechecking still
+  encounters pre-existing duplicate/stale `.next/types`; none were deleted.
+- Paused and resumed authenticated checks matched **all order details and
+  shipping histories**, exact CSV bytes, search/missing-search, filters,
+  pagination and preorder totals against the Redis baseline: **1 active,
+  235 completed successful orders, zero outstanding preorder orders**.
+- All **26 published reviews** match SQL; the published photo checksum and
+  existing custom link are unchanged, token privacy passed, checkout returns 200.
+  There is no longer an unpublished photo fixture, so a fresh pending-photo
+  privacy check is not claimed; a nonexistent-photo request returned 404.
+- Authenticated live cron checks passed with unauthenticated requests rejected:
+  discovery read 100 transactions and 10 adjustments with zero quarantines;
+  the event worker safely ignored the synthetic probe; known-reference
+  reconciliation updated 25 references with zero failures. **No SQL external
+  attempt guard exists for any backfilled order, and no historical automatic
+  purchase action occurred.**
+- Two recent imported successes were held by the backfill safeguard. Read-only
+  audit confirmed accepted original customer/owner receipts and paid allocations,
+  no vouchers and no SQL external attempts for both. They were acknowledged
+  through the authenticated resolution API with encrypted audit provenance;
+  nothing was retried and no guard was reset. At **17:15 UTC**, the queue contains
+  two reconciled done events and one ignored synthetic probe, with zero pending/
+  manual cases and zero external attempts.
+
+Private captures/reports are under
+`.local/migration/phase5-preflight-1795797290719/`,
+`.local/migration/phase5-preflight-1795798291964/`,
+`.local/migration/phase5-preflight-1795798513182/`, and their corresponding
+27 November encrypted Redis capture directories. Never publish their payloads,
+credentials, receipt IDs, customer details or tokens.
+
+**Remaining acceptance:** extended monitoring, controlled real-provider
+new-payment/fulfilment write-lifecycle acceptance and tested Neon/post-write
+recovery remain outstanding; successful read/cron checks do not claim them.
+Communication receipts, inventory, preorder allocation and coupon/voucher ledgers
+remain Redis for Phases 6/7. Redis business keys/files were not retired or deleted.
+After acknowledged SQL events/application writes, rollback requires freezing and
+reconciling/rolling forward; do not promote a legacy deployment or flip stores.
+
+The older schema-only/preflight/handoff sections below are historical evidence,
+not current store authority or instructions to reapply/import the same records.
+
 ## Schema-only application — 23 November 2026
 
 The owner authorised reviewing and applying the pending migrations if safe, specifically to unblock the standalone product-research questionnaire, and explicitly confirmed that the operator's `.env.local` Neon connection is the intended production Smelt database. Vercel's sensitive production connection cannot be retrieved for independent comparison; all 26 published review IDs also matched the live site during the read-only preflight.

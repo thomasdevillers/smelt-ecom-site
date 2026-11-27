@@ -141,7 +141,7 @@ Preserve:
 
 ## 6. Phase 5 — Migrate order records and fulfilment
 
-**Implementation complete; schema applied 23 November; order import and production cutover pending:** local backfill/final reconciliation tooling, SQL order/fulfilment adapters and admin queries, shared durable payment handling, and provider/refund/dispute reconciliation are implemented and tested. The owner separately approved applying schema migrations `0002`–`0005` to unblock the product-research questionnaire; existing business records were verified unchanged. The approved 22 November read-only preflight captured 327 live transactions and 164 distinct shipments. Shipping ownership decisions, the production import/cutover decision and final acceptance checks remain gates. Orders/payments still use Redis/legacy; applying schema did not switch their authority. See [Phase 5 handoff, evidence and resume runbook](neon-redis-phase-5.md).
+**Production cutover completed 27 November:** 339 orders, 243 shipments and 10 refunds were imported and verified; paused source reconciliation found no business-data drift. Orders/fulfilment now use Neon, and durable payment ingestion/workers are active. Authenticated dashboard/history/CSV/search/pagination checks and live payment cron checks passed without triggering historical purchase actions. The owner approved live shipping ownership, unverified recovery and conservative manual-review handling; two proven already-settled imported payments were acknowledged without retries. Communication receipts and inventory/discount ledgers remain Redis for Phases 6/7. Extended monitoring, controlled real-provider write-lifecycle acceptance and recovery exercises remain outstanding. See [actual Phase 5 cutover and evidence](neon-redis-phase-5.md#production-cutover--27-november-2026) and [current migration status](../../migration-status.md).
 
 Backfill Paystack history into local order/payment tables, then migrate completion dates, review-message dates and shipping receipts.
 
@@ -158,6 +158,9 @@ Switch admin search, filters, exports and pagination to indexed SQL queries. Kee
 **Completion gate:** order counts, amounts, fulfilment states and historical shipping receipts reconcile against their sources. Backfilling must not generate historical new-order emails.
 
 ## 7. Phase 6 — Migrate automation and communication history
+
+Current source inventory, ownership/retention gates and implementation handoff:
+[Phase 6 communication history and durable jobs](neon-redis-phase-6.md).
 
 Move:
 
