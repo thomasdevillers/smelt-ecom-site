@@ -16,6 +16,7 @@ import {
 import type { ReviewRecord } from "../reviews";
 import type { ReviewRanking } from "../reviewRanking";
 import type { CustomHatSubmission } from "../customHats/shared";
+import type { OrderNotificationMessage } from "../orderNotificationTypes";
 
 // These are source-data namespaces, not separate deployments or databases.
 const env = () =>
@@ -66,6 +67,7 @@ export const orders = pgTable(
     createdAt: date("created_at"),
     completedAt: date("completed_at"),
     reviewMessageSentAt: date("review_message_sent_at"),
+    notificationRequestedAt: date("notification_requested_at"),
     providerId: text("provider_id"),
     paidAt: date("paid_at"),
     observedAt: date("observed_at"),
@@ -476,5 +478,77 @@ export const providerSync = pgTable(
   (t) => [
     primaryKey({ columns: [t.environment, t.stream] }),
     check("provider_sync_page", sql`${t.page} > 0`),
+  ],
+);
+
+// Permanent per-recipient deduplication and a transactional outbox. Accepted
+// legacy rows may have no historical timestamps/message; never invent them.
+export const orderNotificationJobs = pgTable(
+  "order_notification_jobs",
+  {
+    environment: env(),
+    id: text("id").notNull(),
+    audience: text("audience", { enum: ["customer", "owner"] }).notNull(),
+    sourceKey: text("source_key").notNull(),
+    orderReference: text("order_reference"),
+    state: text("state", {
+      enum: ["queued", "sending", "retry", "accepted", "manual_review"],
+    }).notNull(),
+    message: jsonb("message").$type<OrderNotificationMessage>(),
+    providerId: text("provider_id"),
+    firstAttemptAt: date("first_attempt_at"),
+    deadlineAt: date("deadline_at"),
+    availableAt: date("available_at"),
+    acceptedAt: date("accepted_at"),
+    attempts: integer("attempts").notNull().default(0),
+    leaseToken: text("lease_token"),
+    leaseUntil: date("lease_until"),
+    reason: text("reason"),
+    recordedAt: date("recorded_at").notNull(),
+    sourcePayload: jsonb("source_payload").$type<Record<string, unknown>>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.environment, t.id] }),
+    uniqueIndex("order_notification_source").on(t.environment, t.sourceKey),
+    foreignKey({
+      columns: [t.environment, t.orderReference],
+      foreignColumns: [orders.environment, orders.reference],
+    }),
+    check("order_notification_audience", sql`${t.audience} in ('customer','owner')`),
+    check(
+      "order_notification_state",
+      sql`${t.state} in ('queued','sending','retry','accepted','manual_review')`,
+    ),
+    check("order_notification_attempts", sql`${t.attempts} >= 0`),
+    check(
+      "order_notification_accepted",
+      sql`${t.state} <> 'accepted' or (length(${t.providerId}) > 0) is true`,
+    ),
+    check(
+      "order_notification_identity",
+      sql`(${t.sourceKey} ~ '^smelt:(order-confirmation|owner-order):v1:[a-f0-9]{64}$'
+        and ${t.sourceKey} = case when ${t.audience} = 'customer' then 'smelt:order-confirmation:v1:' else 'smelt:owner-order:v1:' end || right(${t.id}, 64)
+        and ${t.id} = case when ${t.audience} = 'customer' then 'order-confirmation/' else 'owner-order/' end || right(${t.sourceKey}, 64)) is true`,
+    ),
+    check(
+      "order_notification_active_payload",
+      sql`${t.state} not in ('queued','retry','sending') or (
+        ${t.orderReference} is not null and jsonb_typeof(${t.message}) = 'object'
+        and ${t.firstAttemptAt} is not null and ${t.deadlineAt} is not null
+        and ${t.availableAt} is not null) is true`,
+    ),
+    check(
+      "order_notification_deadline",
+      sql`(${t.firstAttemptAt} is null and ${t.deadlineAt} is null)
+        or (${t.deadlineAt} = ${t.firstAttemptAt} + interval '23 hours') is true`,
+    ),
+    check(
+      "order_notification_lease",
+      sql`(${t.state} = 'sending' and ${t.leaseToken} is not null and ${t.leaseUntil} is not null)
+        or (${t.state} <> 'sending' and ${t.leaseToken} is null and ${t.leaseUntil} is null)`,
+    ),
+    index("order_notification_due").on(t.environment, t.state, t.availableAt),
+    index("order_notification_deadline").on(t.environment, t.state, t.deadlineAt),
+    index("order_notification_reference").on(t.environment, t.orderReference),
   ],
 );

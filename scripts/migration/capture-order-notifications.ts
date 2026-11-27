@@ -1,0 +1,18 @@
+import { captureRedisDomain } from "./capture-redis-domain";
+async function main() {
+  if (process.argv.slice(2).join(" ") !== "--read-only")
+    throw new Error("Read-only option required.");
+  const summary = await captureRedisDomain(
+    "order-notification-capture",
+    "order confirmation receipts only",
+    ["smelt:order-confirmation:*", "smelt:owner-order:*"],
+  );
+  console.log(JSON.stringify(summary, null, 2));
+  if (summary.unstable) process.exitCode = 1;
+}
+main().catch(() => {
+  console.error(
+    "Read-only order notification capture stopped. No credentials or customer payloads logged.",
+  );
+  process.exitCode = 1;
+});

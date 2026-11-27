@@ -7,6 +7,7 @@
 import { adminStore, AdminError, digest } from "./store";
 import { stockScope } from "../inventory/stockEnvironment";
 import { verifyTransaction } from "../payments/paystack";
+import { orderNotificationStore, sqlOrderNotifications } from "../orderNotificationPersistence";
 
 export type ReceiptState = "accepted" | "pending" | "missing";
 export interface EmailIssue {
@@ -66,7 +67,19 @@ export async function runEmailAudit(now = Date.now()): Promise<EmailAuditReport>
       const hash = digest(reference);
       return [`smelt:order-confirmation:v1:${hash}`, `smelt:owner-order:v1:${hash}`];
     });
-    const receipts = await db.mget<({ status?: string } | null)[]>(...keys);
+    const receipts =
+      orderNotificationStore() === "postgres"
+        ? await (async () => {
+            const ids = keys.map((key) =>
+              key.replace(/^smelt:(order-confirmation|owner-order):v1:/, "$1/"),
+            );
+            const rows = await (await sqlOrderNotifications()).receipts(ids);
+            return ids.map((id) => {
+              const row = rows.find((value) => value.id === id);
+              return row ? { status: row.state === "accepted" ? "accepted" : "pending" } : null;
+            });
+          })()
+        : await db.mget<({ status?: string } | null)[]>(...keys);
     batch.forEach(([reference, order], index) => {
       const customer = state(receipts[index * 2]);
       const createdAt = order.createdAt ?? "";

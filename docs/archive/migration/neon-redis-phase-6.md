@@ -1,12 +1,11 @@
 # Phase 6 — communication history and durable jobs
 
-Status — **27 November 2026:** owner decisions recorded and the independent
-saved-conversation slice is implemented/tested locally; production schema/import/
-switch are pending. Receipt/outbox and remaining communication adapters are not
-yet switched. Orders/payment ingestion are already
+Status — **27 November 2026:** the saved-conversation slice is **live on Neon**
+after the completed paused cutover below. Receipt/outbox and remaining
+communication adapters are not yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
-Communication receipts, opt-outs, campaign state and saved conversations still
-use their existing stores. Start with [current migration status](../../migration-status.md).
+Communication receipts, opt-outs and campaign state still use Redis.
+Start with [current migration status](../../migration-status.md).
 
 ## Owner decisions received
 
@@ -64,9 +63,83 @@ unchanged.
 The local synthetic suite passes **960 tests, 32 skipped**, including the new
 retention/import/concurrency/preview and cleanup-authentication cases. Full lint
 passes. The actual archived 12-conversation/15-turn plan has zero quarantines.
-This is not yet a production cutover result.
+
+### Actual conversation cutover
+
+- Migration `0006` applied; **seven schema migrations** are now applied. The
+  migration adds only the two new transcript tables/constraints/indexes.
+- Actual Neon synthetic begin/finish/duplicate rejection/expiry cleanup passed
+  inside a rolled-back transaction; **zero synthetic rows remain**.
+- Fresh encrypted bulk capture: `.local/migration/conversation-capture-1795801003133/`.
+  Imported and verified **12 conversations, 15 turns, zero quarantines/mismatches**.
+- Committed source `4cfcced4b44b906126f381dbb66b1ce8de59ad7d` passed a clean,
+  credential-free production build/TypeScript. No commit was pushed.
+- Paused Redis deployment `dpl_7ayU3vPqFDA7u4BB5qJMi6GuvnTY` ready at
+  **17:41:59 UTC**. Transcript writes/cleanup paused; orders/payment workers stayed
+  on SQL, unpaused. The superseded deployment's AI path redirects to Vercel SSO
+  before application execution; no AI call was made by that probe.
+- Two paused captures matched the bulk records exactly. The final capture,
+  `.local/migration/conversation-capture-1795801395702/`, started **76 seconds
+  after the paused deployment**, beyond the AI route's 60-second request limit.
+  Final reconciliation: **12 checkpointed, zero inserted/changed/deleted**.
+  Final plan:
+  `650a1b8de31e3bb4231d466d289a4fa48dee027d70a267f81f43054e6c98efac`.
+- SQL selection while paused: `dpl_EgHMjgMxxrtVkpMKtPcJctkrdDFB`.
+  Authenticated list/all-transcript DTOs matched the Redis baseline exactly;
+  unauthenticated access returned 401, nonexistent transcript 404, private
+  no-store headers passed and cleanup was paused.
+- **Resumed at 17:57:50 UTC**, deployment
+  `dpl_BNC7ouGwjDP45sK2HokAPRzR8Min`. Production/operator settings are now
+  `CONVERSATION_STORE=postgres`, `CONVERSATIONS_PAUSED=false`.
+  Post-resume live checks at **17:58 UTC** again matched all 12 transcripts/15
+  turns exactly; authenticated cleanup returned zero expired records, and
+  checkout returned 200. Orders/payment flags remained unchanged and unpaused.
+- Imports/probes did not call AI or send email, alter payments or provider files.
+  Existing transcript keys are retained inactive pending later retirement;
+  ordinary SQL access/cleanup enforces the approved 90-day policy. Backup/source
+  retirement is separate from active-store retention, not automatic key deletion.
+
+Private acceptance/capture/decision evidence is in
+`.local/migration/phase6-resume-2026-11-27/` and the encrypted capture directories.
+After SQL resumes, never flip back to Redis or promote the old deployment:
+pause transcript mutations, reconcile/roll forward, verify, then resume.
 
 ## Other discovered source families
+
+### Order-confirmation receipt/outbox candidate
+
+The next independently staged slice is implemented but **not selected in
+production**. `ORDER_NOTIFICATION_STORE` defaults to Redis; switching requires
+SQL orders/payments. `ORDER_NOTIFICATIONS_PAUSED` fences senders and the new
+authenticated `/api/cron/order-notifications` worker. Financial guards, stock
+allocations and voucher ledgers are unchanged.
+
+- Additive migration `0007_order_notification_outbox` adds permanent per-recipient
+  receipt identities and an order workflow timestamp. Both recipient jobs and
+  that timestamp commit in one transaction; first messages/deadlines are frozen.
+- The worker uses the exact existing Resend payloads and idempotency identifiers.
+  Only explicit rate/quota rejection retries within the original 23-hour window.
+  Network ambiguity, missing IDs, expired sending leases and accepted-but-not-
+  persisted outcomes cannot trigger automatic replay.
+- Admin job inspection excludes frozen messages, source payloads and leases;
+  email auditing reads the selected store, never stale Redis after SQL selection.
+- Fresh read-only capture at **18:19 UTC** found **422 accepted receipts**, all
+  covered by the approved live ownership map and linked by exact reference hash
+  to SQL orders. Zero pending receipts or quarantines. No provider calls made.
+- The offline plan digest is
+  `12c5bdfb7b62450ac6aeff16533ccd45d2eec850690c3301210098c2ecfd32b3`.
+  Disposable PostgreSQL rehearsal imported all 422, checkpointed all 422 on rerun,
+  verified exactly and ran the worker with **zero sends**.
+- The full local suite passes **995 tests, 32 skipped**. The ordinary workspace
+  typecheck still encounters pre-existing duplicate `.next/types` artifacts;
+  clean candidate build/TypeScript remains a separate gate.
+
+Cutover must pause notifications, order mutations and payment processing together
+while retaining SQL ingestion; drain old invocations, refresh/reconcile sources,
+verify, select SQL while paused, then resume only after private acceptance.
+Initial imports may not run once SQL is authoritative; subsequent changes
+require a paused exact-baseline reconciliation. Historical receipts are never
+enqueued, and no new retry windows are granted.
 
 | Family | Keys in capture |
 | --- | ---: |

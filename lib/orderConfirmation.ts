@@ -1,25 +1,11 @@
-import { resolvePurchasePreorder } from "./inventory/purchaseStore";
 import { createHash } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { Resend } from "resend";
-import { ownerOrderEmail } from "./emails/ownerOrder";
-import { orderConfirmationEmail } from "./emails/orderConfirmation";
-import { sanitizeAddress } from "./address";
-import { paidCheckoutTotal, paidUnitPrice, sanitizeCart } from "./checkout/checkoutShared";
-import { PRODUCT } from "./product";
-import type { CartState } from "./cartReducer";
+import { buildOrderNotificationMessage, validateConfirmedOrder } from "./orderNotificationMessages";
 import {
-  bundleDiscount,
-  PRICING_VERSION,
-  PREORDER_PACK_PRICING_VERSION,
-  STOCK_PRICING_VERSION,
-  PREVIOUS_PRICING_VERSION,
-  LEGACY_PRICING_VERSION,
-  formatMoney,
-  parseShippingMethod,
-} from "./pricing";
-import { parseVoucherMetadata } from "./vouchers";
-import { parseAttribution } from "./attribution";
+  assertOrderNotificationsWritable,
+  orderNotificationStore,
+} from "./orderNotificationPersistence";
 
 export interface ConfirmedOrder {
   reference: string;
@@ -62,26 +48,13 @@ async function sendOrderEmail(
   order: ConfirmedOrder,
   audience: "customer" | "owner",
 ): Promise<void> {
-  const reference = typeof order.reference === "string" ? order.reference.trim() : "";
-  const email = typeof order.email === "string" ? order.email.trim() : "";
-  const cart = sanitizeCart(order.cart);
-  const voucher = parseVoucherMetadata(order.voucher);
-  const expectedTotal = paidCheckoutTotal(
-    cart,
-    order.shippingMethod,
-    voucher?.amount ?? 0,
-    order.unitPrice,
-    order.pricingVersion,
-  );
-  if (
-    !reference ||
-    !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email) ||
-    expectedTotal <= 0 ||
-    order.currency !== "ZAR" ||
-    expectedTotal * 100 !== order.amount
-  ) {
-    throw new Error("order_confirmation_invalid_payment_data");
+  assertOrderNotificationsWritable();
+  if (orderNotificationStore() === "postgres") {
+    const { queueOrderNotificationJobs } = await import("./orderNotificationJobs");
+    await queueOrderNotificationJobs(order, [audience]);
+    return;
   }
+  const { reference } = validateConfirmedOrder(order);
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
     throw new Error("order_confirmation_missing_redis_configuration");
   }
@@ -118,50 +91,7 @@ async function sendOrderEmail(
   if (!apiKey || !from || from.includes("@resend.dev"))
     throw new Error("order_confirmation_missing_resend_configuration");
   if (!receipt) {
-    const site = new URL(process.env.SITE_URL || "https://saunahat.co.za");
-    if (site.protocol !== "https:" || site.username || site.password)
-      throw new Error("order_confirmation_invalid_site_url");
-    const items = (Object.keys(cart) as Array<keyof CartState>)
-      .filter((colour) => cart[colour] > 0)
-      .map((colour) => ({ colour, name: PRODUCT.variants[colour].name, qty: cart[colour] }));
-    const details = {
-      reference,
-      total: formatMoney(order.amount / 100),
-      items,
-      preorder: await resolvePurchasePreorder(reference, order.preorder),
-      discount: voucher?.amount,
-      bundleDiscount:
-        order.pricingVersion === PRICING_VERSION ||
-        order.pricingVersion === PREORDER_PACK_PRICING_VERSION ||
-        order.pricingVersion === STOCK_PRICING_VERSION ||
-        order.pricingVersion === PREVIOUS_PRICING_VERSION ||
-        order.pricingVersion === LEGACY_PRICING_VERSION
-          ? bundleDiscount(
-              cart.green + cart.cream,
-              paidUnitPrice(order.unitPrice),
-              order.pricingVersion,
-            )
-          : 0,
-      shippingMethod: parseShippingMethod(order.shippingMethod)!,
-      address: order.address ? sanitizeAddress(order.address) : null,
-    };
-    const message =
-      audience === "owner"
-        ? ownerOrderEmail({
-            ...details,
-            email,
-            customerName: typeof order.customerName === "string" ? order.customerName.trim() : "",
-            paidAt: order.paidAt,
-            cart,
-            unitPrice: paidUnitPrice(order.unitPrice),
-            deliveryFee:
-              expectedTotal +
-              (voucher?.amount ?? 0) -
-              ((cart.green + cart.cream) * paidUnitPrice(order.unitPrice) - details.bundleDiscount),
-            attribution: parseAttribution(order.attribution),
-            test: !process.env.PAYSTACK_SECRET_KEY?.startsWith("sk_live_"),
-          })
-        : orderConfirmationEmail(details);
+    const message = await buildOrderNotificationMessage(order, audience, from);
     receipt = await db.eval<unknown[], Receipt>(
       PREPARE_CONFIRMATION,
       [key],
@@ -169,12 +99,7 @@ async function sendOrderEmail(
         JSON.stringify({
           status: "pending",
           startedAt: Date.now(),
-          message: {
-            from,
-            to: audience === "owner" ? "thomasdevilliers100@gmail.com" : email,
-            ...(audience === "owner" ? { cc: "marcpape7@icloud.com" } : {}),
-            ...message,
-          },
+          message,
         }),
       ],
     );
@@ -205,6 +130,12 @@ export async function sendOwnerOrderNotification(order: ConfirmedOrder): Promise
 // Attempt both independently; the webhook retries if either email is pending.
 // Each recipient has a separate permanent receipt, so retries cannot resend the other.
 export async function sendOrderNotifications(order: ConfirmedOrder): Promise<void> {
+  assertOrderNotificationsWritable();
+  if (orderNotificationStore() === "postgres") {
+    const { queueOrderNotificationJobs } = await import("./orderNotificationJobs");
+    await queueOrderNotificationJobs(order, ["customer", "owner"]);
+    return;
+  }
   const results = await Promise.allSettled([
     sendOrderConfirmation(order),
     sendOwnerOrderNotification(order),

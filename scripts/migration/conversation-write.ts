@@ -84,6 +84,7 @@ export async function applyConversationPlan(
         .select()
         .from(s.migrationImports)
         .where(eq(s.migrationImports.id, checkpointId));
+      if (prior && prior.targetTable !== "hat_conversations") throw new ImportConflict();
       if (prior?.sourceHash === sourceHash) return "checkpointed" as const;
       const [existing] = await tx.select().from(s.hatConversations).where(where(row)).for("update");
       if (prior) {

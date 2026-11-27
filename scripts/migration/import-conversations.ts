@@ -88,6 +88,12 @@ async function main() {
     if (baseline.digest !== sha256(canonical({ ...baseline, digest: undefined })))
       throw new Error("Invalid baseline digest.");
   }
+  if (
+    args.includes("--apply") &&
+    process.env.CONVERSATION_STORE === "postgres" &&
+    (!baseline || process.env.CONVERSATIONS_PAUSED !== "true")
+  )
+    throw new Error("SQL authority requires a paused exact-baseline reconciliation.");
   const pool = new Pool({
     connectionString: databaseConfig(process.env, "migration").connectionString,
     max: 1,

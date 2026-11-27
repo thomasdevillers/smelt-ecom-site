@@ -50,6 +50,13 @@
       "when": 1795800309338,
       "tag": "0006_hat_conversation_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795802955177,
+      "tag": "0007_order_notification_outbox",
+      "breakpoints": true
     }
   ]
 }

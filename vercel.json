@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/cron/order-notifications", "schedule": "* * * * *" },
     { "path": "/api/cron/conversation-cleanup", "schedule": "45 3 * * *" },
     { "path": "/api/cron/paystack-events", "schedule": "* * * * *" },
     { "path": "/api/cron/paystack-discovery", "schedule": "*/10 * * * *" },
