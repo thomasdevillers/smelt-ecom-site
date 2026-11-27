@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 export { researchResponses, researchRateLimits } from "./research-schema";
+export { hatConversations, hatConversationTurns } from "./conversation-schema";
 import {
   check,
   foreignKey,

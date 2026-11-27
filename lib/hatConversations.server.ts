@@ -1,6 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { adminStore } from "./admin/store";
+import {
+  assertConversationsWritable,
+  conversationStore,
+  sqlConversations,
+} from "./conversationPersistence";
 import type { HatAnswer } from "./askHatShared";
 import type {
   HatConversation,
@@ -38,6 +43,7 @@ return 1
 `;
 
 export async function beginHatTurn(conversationId: string, question: string): Promise<HatTurn> {
+  assertConversationsWritable();
   const turn: HatTurn = {
     id: randomUUID(),
     sequence: 0,
@@ -45,6 +51,8 @@ export async function beginHatTurn(conversationId: string, question: string): Pr
     askedAt: new Date().toISOString(),
     status: "pending",
   };
+  if (conversationStore() === "postgres")
+    return (await sqlConversations()).begin(conversationId, turn);
   const sequence = await adminStore().eval<unknown[], number>(
     BEGIN_HAT_TURN,
     keys(conversationId),
@@ -65,6 +73,9 @@ export async function finishHatTurn(
   turn: HatTurn,
   outcome: { answer: HatAnswer } | { error: string },
 ) {
+  assertConversationsWritable();
+  if (conversationStore() === "postgres")
+    return (await sqlConversations()).finish(conversationId, turn, outcome);
   const finishedAt = new Date().toISOString();
   const result = await adminStore().eval(FINISH_HAT_TURN, keys(conversationId), [
     turn.id,
@@ -90,6 +101,7 @@ function summary(value: Record<string, unknown>): HatConversationSummary {
 }
 
 export async function listHatConversations(page: number): Promise<HatConversationsPage> {
+  if (conversationStore() === "postgres") return (await sqlConversations()).page(page);
   const db = adminStore();
   const total = await db.zcard(`${prefix()}:index`);
   const pageCount = Math.ceil(total / 20);
@@ -109,6 +121,7 @@ export async function listHatConversations(page: number): Promise<HatConversatio
 }
 
 export async function getHatConversation(id: string): Promise<HatConversation | null> {
+  if (conversationStore() === "postgres") return (await sqlConversations()).find(id);
   const db = adminStore();
   const [, metaKey, turnsKey] = keys(id);
   const [meta, turns] = await Promise.all([

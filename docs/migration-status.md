@@ -29,11 +29,12 @@ updated without changing the ordinary local test Paystack key.
 - Fixes are retained in local commit **`a09ead9`** on top of the preserved
   `b8be1f0` review fix. Nothing has been pushed during this migration session.
 
-**Next owner gates for Phase 6:** classify **455 unnamespaced communication
-keys** (233 customer confirmations, 189 owner confirmations and 33 follow-ups)
-as live/test, and approve explicit saved-conversation retention. These are
-separate from the already-approved shipping ownership decision. No Phase 6/7
-runtime switch or Redis retirement is approved by those earlier decisions.
+**Phase 6 decisions received:** the owner confirmed all **455 unnamespaced
+communication keys** are live and chose **90-day saved-conversation retention**.
+The independent transcript schema/adapters/importer are implemented and tested
+locally (960 tests passed, 32 skipped); their production setup/cutover is pending.
+Receipt/outbox and remaining communication paths are still on Redis.
+See [Phase 6 scope and runbook](archive/migration/neon-redis-phase-6.md).
 
 Neon recovery remains unverified with the risk accepted for this cutover.
 Controlled real-provider new-payment/fulfilment write-lifecycle acceptance,
@@ -186,7 +187,8 @@ unverified under the explicitly accepted limitation.
 
 ## Outstanding production work
 
-1. Resolve Phase 6 communication ownership and conversation-retention decisions.
+1. Apply, import and cut over the tested saved-conversation slice with its approved
+   retention policy; retain a paused reconciliation boundary.
 2. Implement/import/cut over communication history, consent and durable jobs/outbox.
 3. Migrate inventory, preorders, coupons and vouchers with transactional invariants.
 4. Complete provider write-lifecycle acceptance, extended monitoring and recovery/

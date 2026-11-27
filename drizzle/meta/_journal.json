@@ -43,6 +43,13 @@
       "when": 1795412960966,
       "tag": "0005_product_research",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795800309338,
+      "tag": "0006_hat_conversation_retention",
+      "breakpoints": true
     }
   ]
 }

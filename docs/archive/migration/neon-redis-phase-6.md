@@ -1,30 +1,70 @@
 # Phase 6 — communication history and durable jobs
 
-Status — **27 November 2026:** source inventory/handoff only; no Phase 6 schema,
-import or runtime switch has been performed. Orders/payment ingestion are already
+Status — **27 November 2026:** owner decisions recorded and the independent
+saved-conversation slice is implemented/tested locally; production schema/import/
+switch are pending. Receipt/outbox and remaining communication adapters are not
+yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
 Communication receipts, opt-outs, campaign state and saved conversations still
 use their existing stores. Start with [current migration status](../../migration-status.md).
 
-## Owner decisions needed before import
+## Owner decisions received
+
+The owner explicitly confirmed **all 455 unnamespaced communication keys are
+live** and selected **90 days** of saved-conversation retention, measured from the
+last recorded activity rather than import time. The private decision record and
+offline aggregate audit are in `.local/migration/phase6-resume-2026-11-27/`.
 
 The 27 November capture contains **455 unnamespaced communication keys**:
 
 | Source | Keys | Decision needed |
 | --- | ---: | --- |
-| `smelt:order-confirmation:v1:*` | 233 | Explicit live/test ownership |
-| `smelt:owner-order:v1:*` | 189 | Explicit live/test ownership |
-| `smelt:followup:v1:*` | 33 | Explicit live/test ownership |
+| `smelt:order-confirmation:v1:*` | 233 | Owner approved live |
+| `smelt:owner-order:v1:*` | 189 | Owner approved live |
+| `smelt:followup:v1:*` | 33 | Owner approved live |
 
-The shipping approval applies to shipping sources, not these datasets. Matching
-a live order/email/provider identifier is evidence for review, not automatic
-permission to relabel an unnamespaced record.
+This is a separate decision from the earlier shipping approval. A refreshed
+capture still needs review for newly discovered or changed records; matching
+emails/provider identifiers alone does not authorise relabelling unknown data.
 
-Saved hat conversations occupy **25 deployment-scoped Redis keys** in this
-capture, not necessarily 25 conversations. Approve an explicit retention policy
-before import. Preserve the deployment namespace independently of payment mode;
+Saved hat conversations occupy **25 deployment-scoped Redis keys**, representing
+**12 complete conversations and 15 answered turns** in this capture. None are
+expired under the approved policy. Preserve deployment independently of payment mode;
 `production` is not proof of `live` payment ownership. Never restart historical
 retention/expiry clocks on import.
+
+## Saved-conversation slice
+
+The opt-in SQL paths use `CONVERSATION_STORE=postgres` and the process-scoped
+`CONVERSATIONS_PAUSED` flag; the defaults retain Redis behavior. Preview/
+development deployments reject production SQL access, and SQL failure never
+falls back to Redis. Sessions, question rate limits and AI-provider behavior stay
+unchanged.
+
+- Migration `0006_hat_conversation_retention` adds only transcript metadata and
+  turns, with deployment ownership, foreign keys, unique turn sequences, payload
+  checks, expiry indexes and an enforced 90-day activity-based deadline.
+- SQL begin/finish operations serialize per conversation, retain the original
+  first question/start date and concurrent turns, and never overwrite a terminal
+  answer or resurrect expired history.
+- List/get enforce expiry even before the authenticated daily
+  `/api/cron/conversation-cleanup` job removes expired transcripts/turns.
+  Reusing an expired browser conversation ID starts fresh, not from old content.
+- `migration:capture-conversations -- --read-only` captures only transcript keys
+  with incremental scans and bounded reads into the existing encrypted archive
+  format. `migration:conversations -- <private-capture-directory>` defaults to
+  an offline plan. Apply/verify require the reviewed digest; changed imports need
+  `CONVERSATIONS_PAUSED=true` and `--reconcile-from=<private-plan-directory>`.
+- Imports do not call AI, email, payment or file providers. Unknown metadata,
+  orphan indices, incomplete sequences, unstable records and unexpected expiry
+  are quarantined. Reconciliation requires exact old rows/checkpoints and cannot
+  overwrite newer application writes, recreate cleanup-deleted records or
+  rewrite terminal turns.
+
+The local synthetic suite passes **960 tests, 32 skipped**, including the new
+retention/import/concurrency/preview and cleanup-authentication cases. Full lint
+passes. The actual archived 12-conversation/15-turn plan has zero quarantines.
+This is not yet a production cutover result.
 
 ## Other discovered source families
 
