@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/checkout/rateLimit", () => ({ limitCheckout: vi.fn() }));
 // Pins the pre-order campaign: these expectations (R450 bundles, consent, pre-order copy)
 // must not follow the live storefront switch. Normal-mode pricing: salesMode.test.ts.
@@ -57,6 +57,15 @@ const request = (address: unknown, extra: Record<string, unknown> = {}) =>
     }),
   });
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.unstubAllEnvs());
+it("fences financial-ledger cutover before stock holds, rate counters or provider initialization", async () => {
+  vi.stubEnv("COUPONS_PAUSED", "true");
+  const response = await POST(request({ phone: "0837875826" }));
+  expect(response.status).toBe(503);
+  expect(reservePurchase).not.toHaveBeenCalled();
+  expect(limitCheckout).not.toHaveBeenCalled();
+  expect(initializeTransaction).not.toHaveBeenCalled();
+});
 it.each([null, [], "invalid"])(
   "rejects invalid JSON shape before reserving stock: %j",
   async (body) => {

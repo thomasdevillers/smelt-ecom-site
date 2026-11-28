@@ -1,7 +1,8 @@
 # Phase 6 — communication history and durable jobs
 
 Status — **28 November 2026:** saved conversations, the order-confirmation
-receipt/outbox and email audit snapshots/handled markers are **live on Neon** after the paused cutovers below.
+receipt/outbox, email audit snapshots/handled markers and restock signups/
+confirmation jobs are **live on Neon** after the paused cutovers below.
 Remaining communication adapters are not yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
 Other communication receipts, opt-outs and campaign state still use Redis.
@@ -207,11 +208,11 @@ the independently selected order-notification store.
   SQL writes, flip back to Redis or promote an old deployment. Reconcile/roll
   forward under an audit-only pause if repair is needed.
 
-### Restock candidate (not deployed)
+### Restock cutover
 
-The next slice adds opt-in `RESTOCK_STORE` / `RESTOCK_PAUSED` adapters for email
-and WhatsApp restock lists. Default Redis behavior is retained. Local additive
-migration `0009_restock_requests_and_confirmations` is **not yet applied**.
+This slice uses `RESTOCK_STORE=postgres`, `RESTOCK_PAUSED=false` for email
+and WhatsApp restock lists. Default Redis behavior is retained when unconfigured.
+Additive migration `0009_restock_requests_and_confirmations` is applied.
 
 - Signup and its frozen confirmation job commit together; exact original Resend
   keys and SDK `replyTo` conversion are retained. Explicit rate rejection can retry
@@ -238,9 +239,27 @@ migration `0009_restock_requests_and_confirmations` is **not yet applied**.
 - Disposable PostgreSQL rehearsal imported/checkpointed the list and all six
   signups/accepted receipts, exactly verified them and ran the worker with zero
   provider calls or sends.
-- The latest full local suite passes **1,040 tests, 32 skipped**, with full lint;
-  clean candidate build, actual Neon validation and paused cutover remain gates.
-  No restock messages have been sent by migration tooling.
+- Source `f3fc019` passed **1,040 tests, 32 skipped**, full lint and a clean,
+  credential-free production build/TypeScript. Actual Neon transactional enqueue/
+  acceptance/removal/tombstone checks passed in a rolled-back transaction.
+- Bulk imported and exactly verified one list/six signups/six accepted receipts,
+  with no source writes, provider actions, quarantines or mismatches.
+- Restock-only paused deployment `dpl_HULq9rF4WjdzN6vRmVyCEj5Mfgjb` ready at
+  **06:42:03 UTC**. Other domains stayed unpaused. Authenticated DTOs matched;
+  public/admin mutations and the worker were paused, and the superseded
+  deployment was fenced.
+- Final capture at **06:47:39 UTC**, 336 seconds after pause, matched all business
+  records. Final plan:
+  `1d49f7f111c44ad56ebf08458e103716475cba1e8b2e721e348f988eb337b587`.
+  Reconciliation checkpointed the list with zero changes/mismatches.
+- SQL-selected paused deployment `dpl_CaWJfx6My7bmCSYQWVH15gE7Zoey` passed
+  exact DTO/privacy/mutation-pause/worker acceptance.
+- **Resumed at 06:51:07 UTC**, deployment
+  `dpl_9cfCYPTf9M1LLSn2QAWn3T8SMaey`. Live acceptance matched all six signup
+  DTOs, reported six accepted receipts and **zero sends/retries/held jobs/
+  persistence failures**, and confirmed other domains/checkout availability.
+  Local flags now match. Redis business keys remain inactive; operational rate
+  counters remain Redis. No keys/provider files were retired.
 
 | Family | Keys in capture |
 | --- | ---: |

@@ -28,6 +28,8 @@
     "migration:order-notifications": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migration/import-order-notifications.ts",
     "migration:email-audit": "tsx --env-file-if-exists=.env.local scripts/migration/import-email-audit.ts",
     "migration:restock": "tsx --env-file-if-exists=.env.local scripts/migration/import-restock.ts",
+    "migration:coupons": "tsx --env-file-if-exists=.env.local scripts/migration/import-coupons.ts",
+    "migration:capture-coupons": "tsx --env-file-if-exists=.env.local scripts/migration/capture-coupons.ts",
     "migration:capture-restock": "tsx --env-file-if-exists=.env.local scripts/migration/capture-restock.ts",
     "migration:capture-email-audit": "tsx --env-file-if-exists=.env.local scripts/migration/capture-email-audit.ts",
     "migration:capture-order-notifications": "tsx --env-file-if-exists=.env.local scripts/migration/capture-order-notifications.ts",

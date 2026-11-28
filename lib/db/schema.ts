@@ -3,6 +3,7 @@ export { researchResponses, researchRateLimits } from "./research-schema";
 export { hatConversations, hatConversationTurns } from "./conversation-schema";
 export { emailAuditReports, emailAuditResolutions } from "./email-audit-schema";
 export { restockLists, restockRequests, restockConfirmationJobs } from "./restock-schema";
+export { coupons, couponReservations, couponCustomers } from "./coupon-schema";
 import {
   check,
   foreignKey,

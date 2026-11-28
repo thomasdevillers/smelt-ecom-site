@@ -1,4 +1,5 @@
 import { AdminError, adminStore, digest } from "./admin/store";
+import { assertCouponsWritable, couponStore, sqlCoupons } from "./couponPersistence";
 
 export interface Coupon {
   code: string;
@@ -44,6 +45,7 @@ export async function createCoupon(
   maxUses: unknown,
   minHats: unknown = 0,
 ): Promise<Coupon> {
+  assertCouponsWritable();
   const code = normalize(codeValue);
   if (!/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(code) || code.startsWith("SMELT-"))
     throw new AdminError("Use 3–40 letters, numbers, hyphens or underscores. SMELT- is reserved.");
@@ -68,6 +70,7 @@ export async function createCoupon(
     active: true,
     createdAt: new Date().toISOString(),
   };
+  if (couponStore() === "postgres") return (await sqlCoupons()).create(coupon);
   const saved = await adminStore().eval<unknown[], number>(
     `
 if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
@@ -82,6 +85,7 @@ return 1`,
 }
 
 export async function listCoupons(): Promise<Coupon[]> {
+  if (couponStore() === "postgres") return (await sqlCoupons()).list();
   const db = adminStore();
   const ids = await db.smembers<string[]>(`${prefix()}:index`);
   if (!ids.length) return [];
@@ -92,7 +96,10 @@ export async function listCoupons(): Promise<Coupon[]> {
 }
 
 export async function setCouponActive(codeValue: unknown, active: unknown) {
+  assertCouponsWritable();
   if (typeof active !== "boolean") throw new AdminError("Invalid coupon status.");
+  if (couponStore() === "postgres")
+    return (await sqlCoupons()).set(digest(normalize(codeValue)), { active });
   const saved = await adminStore().eval<unknown[], number>(
     `
 local raw = redis.call('GET', KEYS[1])
@@ -108,7 +115,10 @@ return 1`,
 }
 
 export async function setCouponMinimum(codeValue: unknown, minHats: unknown) {
+  assertCouponsWritable();
   validateMinimum(minHats);
+  if (couponStore() === "postgres")
+    return (await sqlCoupons()).set(digest(normalize(codeValue)), { minHats });
   const saved = await adminStore().eval<unknown[], number>(
     `
 local raw = redis.call('GET', KEYS[1])
@@ -126,6 +136,7 @@ return 1`,
 export async function findCoupon(codeValue: unknown): Promise<Coupon | null> {
   const code = normalize(codeValue);
   if (!/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(code) || code.startsWith("SMELT-")) return null;
+  if (couponStore() === "postgres") return (await sqlCoupons()).find(digest(code));
   return adminStore().get<Coupon>(key(digest(code)));
 }
 
@@ -135,9 +146,12 @@ export async function reserveCoupon(
   reference: string,
   hatCount = 0,
 ): Promise<CouponMetadata> {
+  assertCouponsWritable();
   if (!Number.isSafeInteger(hatCount) || hatCount < 0 || hatCount > 198)
     throw new AdminError("Invalid hat quantity.");
   const id = digest(normalize(codeValue));
+  if (couponStore() === "postgres")
+    return (await sqlCoupons()).reserve(id, email.trim().toLowerCase(), reference, hatCount);
   const amount = await adminStore().eval<unknown[], number>(
     `
 local raw = redis.call('GET', KEYS[1])
@@ -166,6 +180,8 @@ return coupon.amount`,
 }
 
 export async function commitCoupon(reference: string, metadata: CouponMetadata): Promise<boolean> {
+  assertCouponsWritable();
+  if (couponStore() === "postgres") return (await sqlCoupons()).commit(reference, metadata);
   const result = await adminStore().eval<unknown[], number>(
     `
 local raw = redis.call('GET', KEYS[2])
@@ -192,6 +208,8 @@ return 1`,
 }
 
 export async function releaseCoupon(reference: string) {
+  assertCouponsWritable();
+  if (couponStore() === "postgres") return (await sqlCoupons()).release(reference);
   // The caller must first establish that the payment link cannot be paid.
   const reservation = await adminStore().get<{ id: string }>(reservationKey(reference));
   if (!reservation) return;

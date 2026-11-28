@@ -1,16 +1,18 @@
 # Storage migration status
 
-Last production verification: **28 November 2026, 06:27 UTC**.
+Last production verification: **28 November 2026, 06:51 UTC**.
 
 ## Current outcome
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_A7VUUYpJdwPQVUaqSAz3nCd58K4Q` is ready with
+Production deployment `dpl_9cfCYPTf9M1LLSn2QAWn3T8SMaey` is ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
 **Order-confirmation receipts/outbox are also live on Neon**, with
 `ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
 Email-audit snapshots/handled markers are live with `EMAIL_AUDIT_STORE=postgres`,
 `EMAIL_AUDIT_PAUSED=false`.
+Restock signups and confirmation jobs are also live with `RESTOCK_STORE=postgres`,
+`RESTOCK_PAUSED=false`. All migrated-domain pauses are false.
 Reviews/custom designs and saved conversations remain on Neon. Operator store/pause settings were
 updated without changing the ordinary local test Paystack key.
 
@@ -48,13 +50,18 @@ All order/payment/notification pauses are false. No historical messages were sen
 
 The email-audit-history slice is live in source `e9439d9`, with
 **1,009 tests passed, 32 skipped**, clean build/TypeScript and full lint.
-Migration `0008` is applied (**nine schema migrations total**); one audit report
+Migration `0008` is applied; one audit report
 and one permanent handled marker are bulk imported and exactly verified.
 Actual Neon validation passed in a rolled-back transaction. A 255-second
 audit-only drain and exact final reconciliation passed; authenticated Redis/SQL/
 resumed audit DTOs match, and mutation-pause/privacy checks passed.
 **Resumed at 06:26:54 UTC**. Financial and order-notification processing stayed
 unpaused throughout this slice. Other remaining communication paths are Redis.
+The restock slice completed at **06:51 UTC**, source `f3fc019`: six signups/six
+accepted receipts, zero quarantines/mismatches after a 336-second restock-only
+drain. Exact private DTOs and the live no-send worker passed; no historical
+confirmation was replayed. Its source passed **1,040 tests, 32 skipped**, full
+lint and clean build/TypeScript. Phase 6 followups/cart/campaigns remain Redis.
 See [Phase 6 scope and runbook](archive/migration/neon-redis-phase-6.md).
 
 Neon recovery remains unverified with the risk accepted for this cutover.
@@ -201,14 +208,20 @@ redeploy is now in progress.
 | Saved hat conversations | Neon; `CONVERSATION_STORE=postgres`; 90-day activity-based retention | [Phase 6 conversation cutover](archive/migration/neon-redis-phase-6.md#actual-conversation-cutover) |
 | Order-confirmation receipts/jobs | Neon; `ORDER_NOTIFICATION_STORE=postgres`; permanent per-recipient identities | [Phase 6 receipt cutover](archive/migration/neon-redis-phase-6.md#order-confirmation-receiptoutbox-candidate) |
 | Email audit snapshots/handled markers | Neon; `EMAIL_AUDIT_STORE=postgres`; first handled timestamp retained | [Phase 6 audit cutover](archive/migration/neon-redis-phase-6.md#email-audit-history-cutover) |
+| Restock signups/confirmation jobs | Neon; `RESTOCK_STORE=postgres`; existing retention/consent preserved | [Phase 6 restock cutover](archive/migration/neon-redis-phase-6.md#restock-cutover) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
 | Inventory, locks, sessions, other communication records | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Nine SQL migrations are applied. Additive migration `0009` is a local restock
+Ten SQL migrations are applied. Additive coupon migration `0010` is a local
 candidate and is not yet applied or selected in production. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains
 unverified under the explicitly accepted limitation.
+
+The coupon candidate passes **1,059 tests, 32 skipped** and full lint. Its fresh
+offline plan reconciles three scoped coupons and one released reservation with
+zero quarantines; it does not replay holds/redemptions.
+See [Phase 7 implementation and remaining gates](archive/migration/neon-redis-phase-7.md).
 
 ## Outstanding production work
 

@@ -71,6 +71,13 @@
       "when": 1795847026980,
       "tag": "0009_restock_requests_and_confirmations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795848556846,
+      "tag": "0010_coupon_ledger",
+      "breakpoints": true
     }
   ]
 }
