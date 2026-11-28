@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 export { researchResponses, researchRateLimits } from "./research-schema";
 export { hatConversations, hatConversationTurns } from "./conversation-schema";
 export { emailAuditReports, emailAuditResolutions } from "./email-audit-schema";
+export { restockLists, restockRequests, restockConfirmationJobs } from "./restock-schema";
 import {
   check,
   foreignKey,

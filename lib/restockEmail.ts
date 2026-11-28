@@ -5,6 +5,13 @@ import { getAvailability } from "./inventory/purchaseStore";
 import { COLOURS, type Colour } from "./product";
 import type { CartState } from "./cartReducer";
 import { restockConfirmationEmail } from "./emails/restockConfirmation";
+import {
+  assertRestockWritable,
+  restockConfirmationId,
+  restockStore,
+  sqlRestock,
+} from "./restockPersistence";
+import { paystackEnvironment } from "./payments/paystackEventConfig";
 
 type Message = {
   from: string;
@@ -66,6 +73,28 @@ function decodeRow(value: EmailRestockSignup | string): EmailRestockSignup {
 }
 
 export async function confirmEmailRestock(id: string): Promise<boolean> {
+  assertRestockWritable();
+  if (restockStore() === "postgres") {
+    const domain = await sqlRestock(),
+      stored = (await domain.get(key(), id)) as EmailRestockSignup | null;
+    if (!stored) throw new AdminError("Signup not found.", 404);
+    const receiptId = restockConfirmationId(paystackEnvironment(), stored.id, stored.createdAt);
+    const existing = await domain.receipt(receiptId);
+    if (existing?.state === "accepted") return true;
+    if (existing?.state === "manual_review") return false;
+    const from = process.env.ORDER_FROM_EMAIL;
+    if (!process.env.RESEND_API_KEY || !from || from.includes("@resend.dev")) return false;
+    if (!existing)
+      await domain.prepare(key(), id, {
+        from,
+        to: stored.email,
+        replyTo: "hello@saunahat.co.za",
+        ...restockConfirmationEmail(stored.quantities),
+      });
+    const { runRestockConfirmations } = await import("./restockConfirmationJobs");
+    await runRestockConfirmations(receiptId);
+    return (await domain.receipt(receiptId))?.state === "accepted";
+  }
   const db = adminStore();
   const stored = await db.hget<EmailRestockSignup>(key(), id);
   if (!stored) throw new AdminError("Signup not found.", 404);
@@ -120,6 +149,7 @@ export async function confirmEmailRestock(id: string): Promise<boolean> {
 }
 
 export async function signupEmailRestock(body: Record<string, unknown>, ip: string) {
+  assertRestockWritable();
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email))
     throw new AdminError("Please enter a valid email address.");
@@ -162,7 +192,25 @@ export async function signupEmailRestock(body: Record<string, unknown>, ip: stri
     consent: "Confirmation and restock email for this selection only; no other marketing. v1",
     confirmation: null,
   };
-  const saved = await db.eval(SAVE_EMAIL_RESTOCK, [key()], [id, JSON.stringify(row)]);
+  const from = process.env.ORDER_FROM_EMAIL;
+  const saved =
+    restockStore() === "postgres"
+      ? await (
+          await sqlRestock()
+        ).save(
+          key(),
+          "email",
+          row,
+          from && !from.includes("@resend.dev")
+            ? {
+                from,
+                to: email,
+                replyTo: "hello@saunahat.co.za",
+                ...restockConfirmationEmail(quantities),
+              }
+            : undefined,
+        )
+      : await db.eval(SAVE_EMAIL_RESTOCK, [key()], [id, JSON.stringify(row)]);
   if (!saved)
     throw new AdminError(
       "The waiting list is temporarily unavailable. Please try again later.",
@@ -176,6 +224,34 @@ export async function signupEmailRestock(body: Record<string, unknown>, ip: stri
 }
 
 export async function listEmailRestock(): Promise<AdminEmailRestockSignup[]> {
+  if (restockStore() === "postgres") {
+    const domain = await sqlRestock(),
+      rows = (await domain.list(key())) as EmailRestockSignup[];
+    const states = new Map<string, string>();
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      const ids = rows
+        .slice(offset, offset + 100)
+        .map((row) => restockConfirmationId(paystackEnvironment(), row.id, row.createdAt));
+      for (const receipt of await domain.receipts(ids)) states.set(receipt.id, receipt.state);
+    }
+    return rows
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((row) => ({
+        ...row,
+        confirmation:
+          row.confirmation?.status === "accepted"
+            ? row.confirmation
+            : {
+                status:
+                  states.get(
+                    restockConfirmationId(paystackEnvironment(), row.id, row.createdAt),
+                  ) === "manual_review" ||
+                  (row.confirmation && Date.now() - row.confirmation.startedAt >= RETRY_WINDOW)
+                    ? ("review" as const)
+                    : ("pending" as const),
+              },
+      }));
+  }
   const rows = (await adminStore().hgetall<Record<string, EmailRestockSignup>>(key())) || {};
   return Object.values(rows)
     .map(decodeRow)
@@ -195,7 +271,31 @@ export async function listEmailRestock(): Promise<AdminEmailRestockSignup[]> {
 }
 
 export async function updateEmailRestock(id: string, action: string) {
+  assertRestockWritable();
   if (!/^[a-f0-9]{64}$/.test(id)) throw new AdminError("Invalid signup.");
+  if (restockStore() === "postgres") {
+    const domain = await sqlRestock();
+    if (action === "remove") {
+      await domain.update(key(), id, "remove");
+      return;
+    }
+    if (action === "confirm") {
+      if (!(await confirmEmailRestock(id)))
+        throw new AdminError(
+          "Confirmation not accepted. Check email configuration or reconcile an older attempt in Resend before sending again.",
+          503,
+        );
+      return;
+    }
+    if (action !== "notified") throw new AdminError("Invalid action.");
+    const row = (await domain.get(key(), id)) as EmailRestockSignup | null;
+    if (!row) throw new AdminError("Signup not found.", 404);
+    const stock = await getAvailability();
+    if (COLOURS.some((colour) => row.quantities[colour] > stock[colour]))
+      throw new AdminError("The requested quantities are not yet available.");
+    await domain.update(key(), id, "notified");
+    return;
+  }
   if (action === "remove") {
     await adminStore().hdel(key(), id);
     return;

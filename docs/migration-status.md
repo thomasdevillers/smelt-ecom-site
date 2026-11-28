@@ -1,18 +1,17 @@
 # Storage migration status
 
-Last production verification: **27 November 2026, 18:39 UTC**.
-
-**Temporary cutover pause:** deployment `dpl_ANLLis49dPQCK24obn5qSgvuwJYv`
-currently pauses order mutations, payment processing and order confirmations
-for the receipt cutover. SQL ingestion is open. The earlier resumed deployment
-below is historical; follow the Phase 6 runbook before resuming.
+Last production verification: **28 November 2026, 06:27 UTC**.
 
 ## Current outcome
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_BNC7ouGwjDP45sK2HokAPRzR8Min` is ready with
+Production deployment `dpl_A7VUUYpJdwPQVUaqSAz3nCd58K4Q` is ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
-Reviews/custom designs remain on Neon. Operator store/pause settings were
+**Order-confirmation receipts/outbox are also live on Neon**, with
+`ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
+Email-audit snapshots/handled markers are live with `EMAIL_AUDIT_STORE=postgres`,
+`EMAIL_AUDIT_PAUSED=false`.
+Reviews/custom designs and saved conversations remain on Neon. Operator store/pause settings were
 updated without changing the ordinary local test Paystack key.
 
 - Imported and verified **339 orders, 243 shipments and 10 refunds**, with zero
@@ -38,18 +37,24 @@ updated without changing the ordinary local test Paystack key.
 communication keys** are live and chose **90-day saved-conversation retention**.
 The transcript slice is now **live on Neon**: 12 conversations/15 turns imported,
 paused/reconciled and verified with zero drift; original activity starts the
-90-day deadline. Seven schema migrations are applied. Source `4cfcced` and its
+90-day deadline. Source `4cfcced` and its
 clean production build pass; **960 tests passed, 32 skipped**.
-Receipt/outbox and remaining communication paths are still on Redis.
-The first receipt/outbox candidate now passes **995 tests, 32 skipped**, a clean
-production build/TypeScript and a
-side-effect-free rehearsal of all **422 accepted order-confirmation receipts**,
-with zero quarantines or historical sends. Migration `0007` is applied; all 422
-receipts are bulk imported and exactly verified. Production is temporarily paused
-on source `307c682`, deployment `dpl_ANLLis49dPQCK24obn5qSgvuwJYv`, for the
-300-second drain/final reconciliation. Order mutations/payment processing are
-paused, but SQL ingestion stays open. Notification SQL selection/resume remains
-gated; do not promote old code or flip existing SQL domains back to Redis.
+The receipt/outbox cutover completed on **28 November, 06:12 UTC**, source
+`307c682`: **422 accepted receipts**, all linked to orders, zero quarantines or
+mismatches after a 330-second drain and unchanged-source reconciliation.
+Authenticated paused/resumed dashboard/CSV/conversation DTOs match exactly;
+the live notification worker returned zero sends/retries/held jobs.
+All order/payment/notification pauses are false. No historical messages were sent.
+
+The email-audit-history slice is live in source `e9439d9`, with
+**1,009 tests passed, 32 skipped**, clean build/TypeScript and full lint.
+Migration `0008` is applied (**nine schema migrations total**); one audit report
+and one permanent handled marker are bulk imported and exactly verified.
+Actual Neon validation passed in a rolled-back transaction. A 255-second
+audit-only drain and exact final reconciliation passed; authenticated Redis/SQL/
+resumed audit DTOs match, and mutation-pause/privacy checks passed.
+**Resumed at 06:26:54 UTC**. Financial and order-notification processing stayed
+unpaused throughout this slice. Other remaining communication paths are Redis.
 See [Phase 6 scope and runbook](archive/migration/neon-redis-phase-6.md).
 
 Neon recovery remains unverified with the risk accepted for this cutover.
@@ -194,11 +199,14 @@ redeploy is now in progress.
 | Orders/completion/shipping | Neon; `ORDER_STORE=postgres`; Paystack remains payment authority | [27 November cutover](archive/migration/neon-redis-phase-5.md#production-cutover--27-november-2026) |
 | Payment event processing | Neon durable inbox/guards; `PAYSTACK_EVENT_STORE=postgres` | Same status |
 | Saved hat conversations | Neon; `CONVERSATION_STORE=postgres`; 90-day activity-based retention | [Phase 6 conversation cutover](archive/migration/neon-redis-phase-6.md#actual-conversation-cutover) |
+| Order-confirmation receipts/jobs | Neon; `ORDER_NOTIFICATION_STORE=postgres`; permanent per-recipient identities | [Phase 6 receipt cutover](archive/migration/neon-redis-phase-6.md#order-confirmation-receiptoutbox-candidate) |
+| Email audit snapshots/handled markers | Neon; `EMAIL_AUDIT_STORE=postgres`; first handled timestamp retained | [Phase 6 audit cutover](archive/migration/neon-redis-phase-6.md#email-audit-history-cutover) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
-| Inventory, locks, sessions, notification receipts | Redis | Existing runtime paths |
+| Inventory, locks, sessions, other communication records | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Seven SQL migrations are applied; zero pending. Orders have now actually been
+Nine SQL migrations are applied. Additive migration `0009` is a local restock
+candidate and is not yet applied or selected in production. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains
 unverified under the explicitly accepted limitation.
 

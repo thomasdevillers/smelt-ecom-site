@@ -1,10 +1,10 @@
 # Phase 6 — communication history and durable jobs
 
-Status — **27 November 2026:** the saved-conversation slice is **live on Neon**
-after the completed paused cutover below. Receipt/outbox and remaining
-communication adapters are not yet switched. Orders/payment ingestion are already
+Status — **28 November 2026:** saved conversations, the order-confirmation
+receipt/outbox and email audit snapshots/handled markers are **live on Neon** after the paused cutovers below.
+Remaining communication adapters are not yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
-Communication receipts, opt-outs and campaign state still use Redis.
+Other communication receipts, opt-outs and campaign state still use Redis.
 Start with [current migration status](../../migration-status.md).
 
 ## Owner decisions received
@@ -108,8 +108,9 @@ pause transcript mutations, reconcile/roll forward, verify, then resume.
 
 ### Order-confirmation receipt/outbox candidate
 
-The next independently staged slice is implemented and **paused on Redis for
-final reconciliation**, not yet selected on SQL. `ORDER_NOTIFICATION_STORE` defaults to Redis; switching requires
+This independently staged slice is now **live on SQL**, with
+`ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
+The default remains Redis for unconfigured environments; switching requires
 SQL orders/payments. `ORDER_NOTIFICATIONS_PAUSED` fences senders and the new
 authenticated `/api/cron/order-notifications` worker. Financial guards, stock
 allocations and voucher ledgers are unchanged.
@@ -147,6 +148,22 @@ allocations and voucher ledgers are unchanged.
 - A signed unsupported synthetic event was acknowledged twice and stored once
   with zero processing attempts while paused; invalid signatures and the
   superseded deployment returned 401. No real payment actions were invoked.
+- Final capture at **18:44 UTC**, 330 seconds after pause, matched all 422 accepted
+  receipts exactly. Final reconciliation checkpointed all 422 with zero inserts,
+  changes or mismatches. Plan:
+  `1d3606af80b0c8366d89088d01b97f00036bd0727819846c1f6873ccf84215a1`.
+- SQL-selected deployment `dpl_3BYiaUCAP38xRpanfsF5kxeStXfc` was ready, but the
+  operator's immediate post-deployment check failed and its next dashboard check
+  did not pass. Processing remained paused; no acceptance was inferred.
+  On 28 November, Vercel access was refreshed through the existing cached CLI,
+  source/tree/flags were reverified and full paused acceptance passed.
+  No real payment was pending; the sole pending event was the unsupported probe.
+- **Resumed 28 November at 06:12:56 UTC**, deployment
+  `dpl_9DYGh3Djisp8bZtmEAqrHWSFeuMa`, source `307c682`. At **06:13 UTC** the
+  authenticated dashboard/all-page receipt lists, exact CSV, reviews and
+  conversation summaries matched baseline; the worker reported 422 accepted,
+  zero sends/retries/held/persistence failures. All financial/notification pauses
+  are false, SQL authority unchanged. Local notification settings now match.
 
 Cutover must pause notifications, order mutations and payment processing together
 while retaining SQL ingestion; drain old invocations, refresh/reconcile sources,
@@ -155,17 +172,75 @@ Initial imports may not run once SQL is authoritative; subsequent changes
 require a paused exact-baseline reconciliation. Historical receipts are never
 enqueued, and no new retry windows are granted.
 
-### Next audit-history slice (local only)
+### Email-audit-history cutover
 
 The latest email-audit snapshot and permanent handled markers have an independent
 opt-in SQL adapter (`EMAIL_AUDIT_STORE`, `EMAIL_AUDIT_PAUSED`), importer and
-synthetic tests. Unapplied migration `0008_email_audit_history` adds two tables.
+synthetic tests. Migration `0008_email_audit_history` adds two tables and is applied.
 The read-only 18:38 UTC capture plans **one report and one handled marker**, with
 zero quarantines; planning does not call Paystack or send email. Latest full suite:
-**1,009 passed, 32 skipped**, full lint passed. This work is **not** part of pinned
+**1,009 passed, 32 skipped**, full lint and a clean credential-free build/TypeScript
+passed for source `e9439d9`. A fresh **28 November 06:12 UTC** capture again plans
+one report/one handled marker, zero quarantines. Both were imported and exactly
+verified; actual Neon save/monotonic-update/first-handled-time validation passed
+with all synthetic writes rolled back.
+This work is **not** part of pinned
 notification deployment `307c682` and does not change production authority.
 The purchase ledger read remains Redis until Phase 7; receipt reads already follow
 the independently selected order-notification store.
+
+- Audit-only paused deployment `dpl_3MvmCfqx6yWXqwF1QwvaM3aMHFUG` ready at
+  **06:17:07 UTC**. All financial/notification/conversation authorities remained
+  SQL and unpaused; only audit writes were fenced.
+- Fresh capture at **06:21:23 UTC**, 255 seconds after pause, matched the report/
+  handled marker exactly. Final reconciliation checkpointed the namespace with
+  zero inserts/changes/mismatches. Plan:
+  `2f84cdb3f77a6341de7134ae74e4d53fa90039269c690b850ce0924cc752ab34`.
+- SQL-selected paused deployment `dpl_8HVpZbQcGkfa7YKmjqgLXzCSRwXa` passed
+  normal admin login, exact audit DTO, private no-store/401 and mutation-pause
+  acceptance. No provider calls were made.
+- **Resumed at 06:26:54 UTC**, deployment
+  `dpl_A7VUUYpJdwPQVUaqSAz3nCd58K4Q`, source `e9439d9`. Live acceptance at
+  **06:27 UTC** matched the same DTO and confirmed order/receipt/conversation/
+  checkout availability. Local audit flags now match production.
+- Redis audit keys are retained inactive. Never import their stale report after
+  SQL writes, flip back to Redis or promote an old deployment. Reconcile/roll
+  forward under an audit-only pause if repair is needed.
+
+### Restock candidate (not deployed)
+
+The next slice adds opt-in `RESTOCK_STORE` / `RESTOCK_PAUSED` adapters for email
+and WhatsApp restock lists. Default Redis behavior is retained. Local additive
+migration `0009_restock_requests_and_confirmations` is **not yet applied**.
+
+- Signup and its frozen confirmation job commit together; exact original Resend
+  keys and SDK `replyTo` conversion are retained. Explicit rate rejection can retry
+  within the first 23-hour window. Unknown outcomes, dead leases and accepted-
+  but-not-persisted results never replay automatically.
+- Removal cancels pending work, scrubs its frozen contact/message data and retains
+  permanent receipt identities. New consent/signup after removal has a new action
+  identity from its original creation timestamp.
+- WhatsApp lists retain their aggregate 90-day expiry from the most recent new
+  signup; duplicate signups do not reset it. Reads enforce expiry before cleanup;
+  the authenticated confirmation cron also removes expired WhatsApp lists.
+  Existing email lists have no invented retention limit.
+- Rate limits remain Redis. Preview/development deployments reject SQL production
+  access. No fallback to stale business keys occurs after SQL errors.
+- Fresh read-only **28 November 06:31 UTC** capture has **six live email signups,
+  six accepted confirmations, no pending/held confirmations**, plus two scoped
+  operational rate counters. There are no captured WhatsApp signup lists.
+  Legacy omitted `notifiedAt` fields remain omitted, not converted to a made-up
+  historical notification date.
+- Offline plan:
+  `cffe3c9286effed2216a051a860976a877db7d4ff84eaf7aa7d1148936dcf708`.
+  Zero quarantines. Source removals/recreations and changed terminal identities
+  require separately reviewed reconciliation rather than silent deletion/revival.
+- Disposable PostgreSQL rehearsal imported/checkpointed the list and all six
+  signups/accepted receipts, exactly verified them and ran the worker with zero
+  provider calls or sends.
+- The latest full local suite passes **1,040 tests, 32 skipped**, with full lint;
+  clean candidate build, actual Neon validation and paused cutover remain gates.
+  No restock messages have been sent by migration tooling.
 
 | Family | Keys in capture |
 | --- | ---: |

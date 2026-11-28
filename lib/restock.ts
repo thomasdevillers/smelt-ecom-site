@@ -4,6 +4,7 @@ import { stockScope } from "./inventory/stockEnvironment";
 import { COLOURS, PRODUCT, type Colour } from "./product";
 import { LEGACY_PREORDER_BATCH } from "./inventory/legacyPreorders";
 import { abs } from "./seo";
+import { assertRestockWritable, restockStore, sqlRestock } from "./restockPersistence";
 export interface RestockSignup {
   id: string;
   colour: Colour;
@@ -14,6 +15,7 @@ export interface RestockSignup {
 }
 const key = () => `smelt:restock:v1:${stockScope()}:${LEGACY_PREORDER_BATCH}`;
 export async function signupRestock(body: Record<string, unknown>, ip: string) {
+  assertRestockWritable();
   if (
     !COLOURS.includes(body.colour as Colour) ||
     body.consent !== true ||
@@ -36,6 +38,16 @@ export async function signupRestock(body: Record<string, unknown>, ip: string) {
     notifiedAt: null,
     consent: "Restock WhatsApp for this colour only; no other marketing. v1",
   };
+  if (restockStore() === "postgres") {
+    const allowed = await adminStore().eval<unknown[], number>(
+      "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], 3600) end; return n <= 10 and 1 or 0",
+      [`${key()}:rate:${digest(ip)}`],
+      [],
+    );
+    if (!allowed) throw new AdminError("Too many requests. Please try again later.", 429);
+    await (await sqlRestock()).save(key(), "whatsapp", row);
+    return;
+  }
   const allowed = await adminStore().eval(
     `
     local attempts = redis.call('INCR', KEYS[2])
@@ -53,8 +65,11 @@ export async function signupRestock(body: Record<string, unknown>, ip: string) {
   if (!allowed) throw new AdminError("Too many requests. Please try again later.", 429);
 }
 export async function listRestock() {
-  const records = (await adminStore().hgetall<Record<string, RestockSignup>>(key())) || {};
-  return Object.values(records)
+  const records =
+    restockStore() === "postgres"
+      ? ((await (await sqlRestock()).list(key())) as RestockSignup[])
+      : Object.values((await adminStore().hgetall<Record<string, RestockSignup>>(key())) || {});
+  return records
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((row) => ({
       ...row,
@@ -62,7 +77,13 @@ export async function listRestock() {
     }));
 }
 export async function updateRestock(id: string, action: string) {
+  assertRestockWritable();
   if (!/^[a-f0-9]{64}$/.test(id)) throw new AdminError("Invalid signup.");
+  if (action !== "remove" && action !== "notified") throw new AdminError("Invalid action.");
+  if (restockStore() === "postgres") {
+    await (await sqlRestock()).update(key(), id, action);
+    return;
+  }
   if (action === "remove") {
     await adminStore().hdel(key(), id);
     return;

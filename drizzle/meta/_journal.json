@@ -64,6 +64,13 @@
       "when": 1795804846999,
       "tag": "0008_email_audit_history",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795847026980,
+      "tag": "0009_restock_requests_and_confirmations",
+      "breakpoints": true
     }
   ]
 }
