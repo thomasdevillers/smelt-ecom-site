@@ -33,6 +33,8 @@
     "migration:followups": "tsx --env-file-if-exists=.env.local scripts/migration/import-followups.ts",
     "migration:customer-campaigns": "tsx --env-file-if-exists=.env.local scripts/migration/import-customer-campaigns.ts",
     "migration:review-outreach": "tsx --env-file-if-exists=.env.local scripts/migration/import-review-outreach.ts",
+    "migration:cart-vouchers": "tsx --env-file-if-exists=.env.local scripts/migration/import-cart-vouchers.ts",
+    "migration:capture-cart-vouchers": "tsx --env-file-if-exists=.env.local scripts/migration/capture-cart-vouchers.ts",
     "migration:capture-review-outreach": "tsx --env-file-if-exists=.env.local scripts/migration/capture-review-outreach.ts",
     "migration:capture-customer-campaigns": "tsx --env-file-if-exists=.env.local scripts/migration/capture-customer-campaigns.ts",
     "migration:capture-followups": "tsx --env-file-if-exists=.env.local scripts/migration/capture-followups.ts",

@@ -14,6 +14,7 @@ import {
   customerCampaignPersistence,
 } from "../lib/customerCampaignPersistence";
 import type { CustomerCampaignReceipt as Receipt } from "../lib/customerCampaignTypes";
+import { cartEmailSuppression } from "../lib/cartEmailSequence";
 
 const SITE = "https://www.saunahat.co.za";
 const DIRECTORY = ".local/customer-thank-you";
@@ -90,7 +91,7 @@ async function main() {
     const suppressed = new Set<string>();
     // Respect previous cart-email opt-outs, including withdrawals before purchase.
     for (const customer of customers) {
-      const optOut = await db.get(`smelt:cart-email:v1:live:suppressed:${digest(customer.email)}`);
+      const optOut = await cartEmailSuppression(customer.email, "live");
       if (optOut) suppressed.add(customer.email);
     }
     // Count the last 24 hours conservatively, rather than assuming a quota reset.
@@ -187,7 +188,7 @@ async function main() {
         )
       )
         continue;
-      if (await db.get(`smelt:cart-email:v1:live:suppressed:${hash}`)) continue;
+      if (await cartEmailSuppression(customer.email, "live")) continue;
       const message = customerThankYouEmail(customer.name);
       // Keep the hand-typed appearance while giving buyers an explicit opt-out.
       const optOut = "Prefer not to receive emails like this? Reply 'unsubscribe'.";

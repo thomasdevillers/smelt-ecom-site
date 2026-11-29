@@ -4,7 +4,8 @@ Status — **28 November 2026:** saved conversations, the order-confirmation
 receipt/outbox, email audit snapshots/handled markers and restock signups/
 confirmation jobs, checkout leads/consent, owner notices and both followup due
 queues, thank-you campaign recipient receipts and daily attempt counters are
-**live on Neon** after the paused cutovers below.
+**live on Neon** after the paused cutovers below. Review outreach receipts and
+original refund-campaign history completed their SQL cutover at **16:12 UTC**.
 Remaining communication adapters are not yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
 Other communication receipts, opt-outs and campaign state still use Redis.
@@ -221,7 +222,7 @@ and cart suppressions remain on their still-authoritative Redis path.
 ### Review outreach/history candidate — 29 November
 
 The local candidate adds `REVIEW_OUTREACH_STORE`/`REVIEW_OUTREACH_PAUSED` and
-unapplied additive migration `0013_review_outreach_history`.
+additive migration `0013_review_outreach_history` (now applied).
 
 - The fresh read-only source has **55 accepted outreach receipts, 55 accepted
   refund-campaign receipts and 55 delivered observations**. Every triplet matches
@@ -244,7 +245,7 @@ unapplied additive migration `0013_review_outreach_history`.
 - Vouchers and their remaining reward queue stay Redis-owned for the separate
   financial slice; review reward receipts follow selected SQL after cutover.
   Existing SQL order/review and all other migrated authorities stay unchanged.
-  No runtime selection or production import has occurred for this candidate.
+  Runtime selection remains separately gated below.
 - Full local suite passes **1,131 tests, 32 skipped** with two thread workers;
   full lint passes. A separate fork-worker run stalled during worker startup;
   no passing result was inferred from that incomplete run. Source TypeScript has
@@ -253,6 +254,31 @@ unapplied additive migration `0013_review_outreach_history`.
 - The existing review-request feature flag is **not exactly the enabled value**.
   Its exact bytes/hash are retained in private evidence and must not be corrected
   or enabled during this migration. Migrating history must not activate a backlog.
+- Source `19be033` passes an isolated credential-free production build/TypeScript,
+  full lint and all 1,131 tests (32 skipped). Migration `0013` applied (fourteen
+  migrations total). Bulk import/exact verification passed for 55 receipts and
+  110 campaign-history rows with zero mismatches.
+- Actual Neon concurrency validation ran eight independent invitation/outbox
+  creators and eight independent send claimers: one winner in each case. The
+  winning frozen token remained valid, duplicate settlement was rejected and all
+  exact owned synthetic test order/invitation/job rows were cleaned, zero remaining.
+- Paused deployment `dpl_7euDX79HzxLtYe8B3o3eVEerQ33r` ready **12:40:09 UTC**.
+  Exact Redis DTO/authentication/privacy, sender-pause and old-deployment fencing
+  checks passed at **12:41 UTC**. The authenticated request worker stays disabled
+  under its preserved feature flag; the reward worker is demonstrably paused.
+  Final reconciliation requires a 330-second drain beyond the verified
+  predecessor maximum of 300 seconds. All other SQL authorities stay unpaused.
+- Final source capture followed a **379.134-second** drain: all 55 receipts and
+  110 history rows matched exactly, zero active locks/mismatches. Reconciliation
+  checkpointed the namespace with no inserts/changes; final plan:
+  `bc08c45cd16c3f06a4697ec13df99355175c283e5e9014a2b1d68773d2dea030`.
+- SQL-selected paused deployment `dpl_E5PT8m2N1UbTUpHp6JngDJq4YFQ2` passed
+  exact DTO/authentication/privacy and pause acceptance at **16:09 UTC**.
+  **Resumed 16:10:38 UTC**, deployment `dpl_BAwXx1vX5scc7YaX8JoAszVDciSV`.
+  Live acceptance at **16:12 UTC** again matched all 165 records exactly and
+  confirmed requests remain disabled under the identical feature-flag bytes.
+  No messages, invitations, provider calls or historical actions were replayed.
+  All prior SQL authorities remain unpaused; local outreach flags match.
 
 ### Order-confirmation receipt/outbox candidate
 

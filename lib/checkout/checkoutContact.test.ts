@@ -66,6 +66,20 @@ it("fences financial-ledger cutover before stock holds, rate counters or provide
   expect(limitCheckout).not.toHaveBeenCalled();
   expect(initializeTransaction).not.toHaveBeenCalled();
 });
+it("fences a paused voucher ledger before creating stock holds", async () => {
+  vi.stubEnv("VOUCHERS_PAUSED", "true");
+  expect((await POST(request({ phone: "0837875826" }))).status).toBe(503);
+  expect(reservePurchase).not.toHaveBeenCalled();
+  expect(limitCheckout).not.toHaveBeenCalled();
+  expect(initializeTransaction).not.toHaveBeenCalled();
+});
+it("rejects mixed cart/voucher authorities before reserving stock", async () => {
+  vi.stubEnv("VOUCHER_STORE", "postgres");
+  vi.stubEnv("CART_EMAIL_STORE", "redis");
+  expect((await POST(request({ phone: "0837875826" }))).status).toBe(503);
+  expect(reservePurchase).not.toHaveBeenCalled();
+  expect(initializeTransaction).not.toHaveBeenCalled();
+});
 it.each([null, [], "invalid"])(
   "rejects invalid JSON shape before reserving stock: %j",
   async (body) => {

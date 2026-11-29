@@ -14,6 +14,12 @@ import { followupPaymentState } from "./payments/followupPaystack";
 import { PRODUCT } from "./product";
 import type { OrderItem } from "./orderTypes";
 import { createAbandonedCartVoucher, type VoucherReward } from "./vouchers";
+import {
+  assertCartEmailsWritable,
+  cartEmailsPaused,
+  cartVoucherStores,
+  sqlCartEmails,
+} from "./cartVoucherPersistence";
 
 const HOUR = 60 * 60 * 1000;
 const SEND_WINDOW = 23 * HOUR;
@@ -41,15 +47,15 @@ const suppressionKey = (email: string) =>
   `${prefix()}:suppressed:${digest(email.trim().toLowerCase())}`;
 const receiptKey = (id: string, step: CartRecoveryStep) => `${prefix()}:receipt:${id}:${step}`;
 
-type Message = { from: string; to: string; subject: string; html: string; text: string };
-type Receipt =
+export type Message = { from: string; to: string; subject: string; html: string; text: string };
+export type Receipt =
   | { status: "pending"; startedAt: number; message: Message; failedAttempts?: number }
   | { status: "accepted"; id: string; acceptedAt: string }
   | { status: "manual"; reason: string; at: string };
 
-type CampaignStatus =
+export type CampaignStatus =
   "active" | "completed" | "paid" | "unsubscribed" | "consent_withdrawn" | "manual";
-type CartCampaign = {
+export type CartCampaign = {
   id: string;
   email: string;
   name: string;
@@ -90,7 +96,7 @@ const parseStored = <T>(value: T | string | null): T | null => {
   }
 };
 
-function configuration() {
+export function cartEmailConfiguration() {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.ORDER_FROM_EMAIL;
   const siteUrl = process.env.SITE_URL || "https://saunahat.co.za";
@@ -108,7 +114,7 @@ export function cartEmailsEnabled() {
 export function cartEmailsConfigured() {
   if (!cartEmailsEnabled()) return false;
   try {
-    configuration();
+    cartEmailConfiguration();
     return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
   } catch {
     return false;
@@ -119,6 +125,34 @@ function itemsFor(lead: FollowupLead): OrderItem[] {
   return (["green", "cream"] as const)
     .filter((colour) => lead.cart[colour] > 0)
     .map((colour) => ({ colour, name: PRODUCT.variants[colour].name, qty: lead.cart[colour] }));
+}
+export function cartEmailMessage(campaign: CartCampaign, lead: FollowupLead): Message {
+  const config = cartEmailConfiguration();
+  return {
+    from: config.from,
+    to: campaign.email,
+    ...cartRecoveryEmail({
+      step: campaign.nextStep,
+      name: lead.name,
+      items: itemsFor(lead),
+      recoveryUrl: new URL(
+        `/checkout/recover/${campaign.recoveryToken}`,
+        config.siteUrl,
+      ).toString(),
+      unsubscribeUrl: new URL(
+        `/email/unsubscribe/${campaign.unsubscribeToken}`,
+        config.siteUrl,
+      ).toString(),
+      voucher: campaign.voucher,
+    }),
+  };
+}
+export async function cartEmailSuppression(email: string, environment: "live" | "test" = mode()) {
+  if (cartVoucherStores().cart === "postgres")
+    return (await sqlCartEmails(environment)).suppressed(email);
+  return adminStore().get(
+    `smelt:cart-email:v1:${environment}:suppressed:${digest(email.trim().toLowerCase())}`,
+  );
 }
 
 async function getOrCreateCampaign(lead: FollowupLead, now: number): Promise<CartCampaign | null> {
@@ -232,27 +266,11 @@ async function deliver(
   now: number,
 ): Promise<"sent" | "accepted" | "manual" | "rejected"> {
   const step = campaign.nextStep;
-  const config = configuration();
-  const recoveryUrl = new URL(
-    `/checkout/recover/${campaign.recoveryToken}`,
-    config.siteUrl,
-  ).toString();
-  const unsubscribeUrl = new URL(
-    `/email/unsubscribe/${campaign.unsubscribeToken}`,
-    config.siteUrl,
-  ).toString();
-  const email = cartRecoveryEmail({
-    step,
-    name: lead.name,
-    items: itemsFor(lead),
-    recoveryUrl,
-    unsubscribeUrl,
-    voucher: campaign.voucher,
-  });
+  const config = cartEmailConfiguration();
   const proposed: Extract<Receipt, { status: "pending" }> = {
     status: "pending",
     startedAt: now,
-    message: { from: config.from, to: campaign.email, ...email },
+    message: cartEmailMessage(campaign, lead),
   };
   const db = adminStore();
   const receipt = parseStored(
@@ -332,7 +350,10 @@ async function deliver(
 
 export async function processCartEmails(now = Date.now()) {
   followupStore();
-  if (followupsPaused()) return { paused: true };
+  cartVoucherStores();
+  if (followupsPaused() || cartEmailsPaused()) return { paused: true };
+  if (cartVoucherStores().cart === "postgres")
+    return (await import("./sqlCartEmailWorker")).processSQLCartEmails(now);
   const db = adminStore();
   const lock = randomUUID();
   const lockKey = `${prefix()}:lock`;
@@ -449,6 +470,7 @@ export async function getCartRecovery(token: string): Promise<{
   voucher: VoucherReward;
 } | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  if (cartVoucherStores().cart === "postgres") return (await sqlCartEmails()).recovery(token);
   const db = adminStore();
   const id = await db.get<string>(recoveryKey(token));
   if (!id) return null;
@@ -470,7 +492,9 @@ export async function getCartRecovery(token: string): Promise<{
 
 export async function unsubscribeCartEmails(token: string): Promise<boolean> {
   assertFollowupsWritable();
+  assertCartEmailsWritable();
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+  if (cartVoucherStores().cart === "postgres") return (await sqlCartEmails()).unsubscribe(token);
   const db = adminStore();
   const target = parseStored(await db.get<{ email: string; id: string }>(unsubscribeKey(token)));
   if (!target?.email || !target.id) return false;

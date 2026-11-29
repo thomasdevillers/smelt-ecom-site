@@ -27,6 +27,7 @@ import { activeAttribution } from "@/lib/attribution";
 import { readJsonObject } from "@/lib/http/readJson";
 import { limitCheckout } from "@/lib/checkout/rateLimit";
 import { assertCouponsWritable } from "@/lib/couponPersistence";
+import { assertVouchersWritable } from "@/lib/cartVoucherPersistence";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
   // cutover. Pausing only reserveCoupon would strand fresh stock holds.
   try {
     assertCouponsWritable();
+    assertVouchersWritable();
   } catch {
     return Response.json(
       { error: "Checkout is temporarily paused. Please try again shortly." },

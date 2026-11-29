@@ -60,7 +60,7 @@ vi.mock("./reviewStore", () => ({
   hasCurrentReviewInvitation: mocks.hasInvite,
   hasReviewForOrder: mocks.hasReview,
 }));
-import { processReviewRequests, processReviewRewards } from "./reviewAutomation";
+import { processReviewRequests, processReviewRewards, sendReviewReward } from "./reviewAutomation";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -89,6 +89,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+});
+it("fences reward provider calls and queue access while the voucher ledger is paused", async () => {
+  vi.stubEnv("VOUCHERS_PAUSED", "true");
+  expect(await processReviewRewards()).toEqual({ paused: true });
+  await expect(sendReviewReward("synthetic")).rejects.toThrow("paused");
+  expect(mocks.db.zrange).not.toHaveBeenCalled();
+  expect(mocks.send).not.toHaveBeenCalled();
 });
 
 describe("review outreach automation", () => {

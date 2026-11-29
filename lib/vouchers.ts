@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { AdminError, adminStore, digest } from "./admin/store";
+import { assertVouchersWritable, cartVoucherStores, sqlVouchers } from "./cartVoucherPersistence";
 import {
   checkCouponMinimum,
   commitCoupon,
@@ -27,8 +28,8 @@ export interface VoucherReward {
   amount: number;
   expiresAt: string;
 }
-type StoredReward = VoucherReward & { reviewId: string; email: string; createdAt: string };
-type VoucherRecord = {
+export type StoredReward = VoucherReward & { reviewId: string; email: string; createdAt: string };
+export type VoucherRecord = {
   source: "review" | "abandoned_cart";
   sourceId: string;
   email: string;
@@ -119,7 +120,10 @@ async function voucherFor(
   const code = normalizeVoucherCode(codeValue);
   if (!validCode(code)) return null;
   const id = digest(code);
-  const record = parseStored(await adminStore().get<VoucherRecord>(voucherKey(id)));
+  const record =
+    cartVoucherStores().vouchers === "postgres"
+      ? await (await sqlVouchers()).find(id)
+      : parseStored(await adminStore().get<VoucherRecord>(voucherKey(id)));
   return record ? { id, record } : null;
 }
 
@@ -175,8 +179,11 @@ export async function reserveVoucher(
 ): Promise<VoucherMetadata> {
   const code = normalizeVoucherCode(codeValue);
   if (!code.startsWith("SMELT-")) return reserveCoupon(code, emailValue, reference, hatCount);
+  assertVouchersWritable();
   if (!validCode(code)) throw new AdminError("This voucher is invalid or has expired.", 409);
   const id = digest(code);
+  if (cartVoucherStores().vouchers === "postgres")
+    return (await sqlVouchers()).reserve(id, emailValue, reference);
   const amount = await adminStore().eval<unknown[], number>(
     RESERVE_VOUCHER,
     [voucherKey(id), reservationKey(reference)],
@@ -224,6 +231,9 @@ export async function commitVoucher(reference: string, value: unknown): Promise<
   const metadata = parseVoucherMetadata(value);
   if (!metadata) return value === undefined || value === null;
   if (metadata.kind === "coupon") return commitCoupon(reference, metadata);
+  assertVouchersWritable();
+  if (cartVoucherStores().vouchers === "postgres")
+    return (await sqlVouchers()).commit(reference, metadata.id, metadata.amount);
   const committed = await adminStore().eval<unknown[], number>(
     COMMIT_VOUCHER,
     [voucherKey(metadata.id), reservationKey(reference)],
@@ -236,6 +246,11 @@ export async function releaseVoucherReservation(reference: string, value: unknow
   const metadata = parseVoucherMetadata(value);
   if (!metadata) return;
   if (metadata.kind === "coupon") return releaseCoupon(reference);
+  assertVouchersWritable();
+  if (cartVoucherStores().vouchers === "postgres") {
+    await (await sqlVouchers()).release(reference, metadata.id);
+    return;
+  }
   await adminStore().eval(
     `
 local raw = redis.call('GET', KEYS[1])
@@ -263,5 +278,20 @@ export async function releaseVoucherCodeReservation(
 }
 
 export async function getStoredReward(reviewId: string): Promise<StoredReward | null> {
+  if (cartVoucherStores().vouchers === "postgres") return (await sqlVouchers()).reward(reviewId);
   return parseStored(await adminStore().get<StoredReward>(rewardKey(reviewId)));
+}
+export async function dueVoucherRewards(at: number) {
+  if (cartVoucherStores().vouchers === "postgres") return (await sqlVouchers()).dueRewards(at);
+  return adminStore().zrange<string[]>(rewardQueueKey(), 0, at, {
+    byScore: true,
+    offset: 0,
+    count: 10,
+  });
+}
+export async function removeVoucherRewardDue(reviewId: string) {
+  assertVouchersWritable();
+  if (cartVoucherStores().vouchers === "postgres")
+    return (await sqlVouchers()).removeRewardDue(reviewId);
+  await adminStore().zrem(rewardQueueKey(), reviewId);
 }

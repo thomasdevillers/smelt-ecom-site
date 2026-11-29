@@ -10,8 +10,14 @@ import {
   hasCurrentReviewInvitation,
   hasReviewForOrder,
 } from "./reviewStore";
-import { getStoredReward, publicVoucherReward, rewardQueueKey } from "./vouchers";
+import {
+  getStoredReward,
+  publicVoucherReward,
+  dueVoucherRewards,
+  removeVoucherRewardDue,
+} from "./vouchers";
 import { assertReviewCustomWritable } from "./reviewCustomPersistence";
+import { assertVouchersWritable, vouchersPaused } from "./cartVoucherPersistence";
 import {
   assertReviewOutreachWritable,
   reviewOutreachStore,
@@ -214,6 +220,7 @@ export async function processReviewRequests(now = Date.now()) {
 }
 
 export async function sendReviewReward(reviewId: string) {
+  assertVouchersWritable();
   assertReviewCustomWritable();
   assertReviewOutreachWritable();
   if (reviewOutreachStore() === "postgres") {
@@ -222,7 +229,7 @@ export async function sendReviewReward(reviewId: string) {
       const receipt = await (
         await import("./sqlReviewOutreachWorker")
       ).deliverSQLReviewOutreach("reward", reviewId);
-      if (receipt.status === "accepted") await adminStore().zrem(rewardQueueKey(), reviewId);
+      if (receipt.status === "accepted") await removeVoucherRewardDue(reviewId);
       return receipt;
     }
   }
@@ -238,7 +245,7 @@ export async function sendReviewReward(reviewId: string) {
     startedAt: Date.now(),
     message,
   });
-  if (receipt.status === "accepted") await adminStore().zrem(rewardQueueKey(), reviewId);
+  if (receipt.status === "accepted") await removeVoucherRewardDue(reviewId);
   return receipt;
 }
 
@@ -246,12 +253,8 @@ export async function processReviewRewards() {
   assertReviewCustomWritable();
   reviewOutreachStore();
   if (reviewOutreachPaused()) return { paused: true };
-  const db = adminStore();
-  const ids = await db.zrange<string[]>(rewardQueueKey(), 0, Date.now(), {
-    byScore: true,
-    offset: 0,
-    count: 10,
-  });
+  if (vouchersPaused()) return { paused: true };
+  const ids = await dueVoucherRewards(Date.now());
   const counts = { sent: 0, errors: 0 };
   for (const reviewId of ids) {
     try {
@@ -264,7 +267,7 @@ export async function processReviewRewards() {
         (error.message === "review_email_manual_review_required" ||
           error.message === "review_reward_not_found")
       )
-        await db.zrem(rewardQueueKey(), reviewId);
+        await removeVoucherRewardDue(reviewId);
       console.error("Review reward email deferred", {
         reviewId,
         code: error instanceof Error ? error.message : "unknown",

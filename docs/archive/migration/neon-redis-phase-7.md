@@ -92,3 +92,38 @@ retirement is approved by this slice.
 - Controlled real-provider write-lifecycle acceptance, monitoring and recovery/
   post-write rollback exercises. Read checks and synthetic tests do not prove
   these gates.
+
+## Cart/voucher slice — inactive implementation, 29 November
+
+Production cart campaigns and vouchers **still use Redis**. The coupled
+`CART_EMAIL_STORE`/`VOUCHER_STORE` SQL implementation is not selected. Migrations
+`0014_cart_voucher_ledger` and `0015_cart_receipt_bindings` are not yet applied.
+
+- SQL campaign creation atomically writes its voucher, campaign, recovery and
+  unsubscribe links, frozen first message and queue entry. Claims recheck current
+  consent, lead version, suppression, due time and campaign generation.
+- Original expiry and legacy provider idempotency identities are preserved.
+  Accepted receipts remain permanent replay guards after their body is redacted.
+  Old unresolved receipts cannot become fresh send attempts in a later campaign.
+- Voucher reserve/commit/release uses permanent environment/reference identities
+  and row locks. Paid uses cannot be released; imported missing-body pointers
+  remain unknown, not spendable, releasable or automatically reissued balances.
+- Checkout is fenced before stock allocation while vouchers are paused. SQL
+  cart/voucher selection requires SQL orders, payment events and followups;
+  previews and mixed authorities fail closed. Thank-you suppression reads use
+  selected persistence with explicit live ownership.
+- Fresh **16:46 UTC** encrypted read-only capture: **206 keys**, zero unstable
+  records, **24 campaigns, 103 links (four recovery/99 unsubscribe), 56 receipts
+  (55 accepted/one held), 19 voucher bodies, 16 paid reservations and four unknown
+  pointers**. No namespaces were guessed and no quarantine was required.
+- Disposable PostgreSQL rehearsal imported/reimported and exactly verified this
+  plan with zero mismatches; all 75 unsubscribe links without campaign bodies
+  survive. Voucher/recovery DTOs match; zero providers or source writes.
+  Plan: `2d3fa774fdbfd3b5af788e1915745306d011727041391bd2b8e7e564cee3e35a`.
+
+Still required before selection: final complete tests/lint/clean committed build,
+actual Neon concurrency checks, inactive bulk import and verification, separately
+gated financial pause/deployment, verified predecessor fencing and invocation
+drain, fresh exact reconciliation, selected-store acceptance and resume.
+Inventory/preorders and the final shared stock/discount transaction remain
+outstanding; no Redis retirement or provider-file cleanup is authorised.
