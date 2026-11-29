@@ -9,34 +9,29 @@ import {
   type CompletedCustomerOrder,
 } from "../lib/customerThankYouAudience";
 import { customerThankYouEmail } from "../lib/emails/customerThankYou";
+import {
+  assertCustomerCampaignWritable,
+  customerCampaignPersistence,
+} from "../lib/customerCampaignPersistence";
+import type { CustomerCampaignReceipt as Receipt } from "../lib/customerCampaignTypes";
 
 const SITE = "https://www.saunahat.co.za";
 const DIRECTORY = ".local/customer-thank-you";
 const PREFIX = "smelt:customer-thank-you:v1:live:smelt100";
-const RECEIPTS = `${PREFIX}:recipients`;
 const DAILY_LIMIT = 75;
-type Receipt = {
-  email: string;
-  references: string[];
-  status: "pending" | "accepted" | "rejected";
-  startedAt: string;
-  acceptedAt?: string;
-  emailId?: string;
-  error?: string;
-  idempotencyKey: string;
-};
 
 async function main() {
   const args = process.argv.slice(2);
   if (args.some((arg) => arg !== "--send"))
     throw new Error("Usage: tsx --env-file=.env.local scripts/send-customer-thank-you.ts [--send]");
   const sending = args.includes("--send");
+  assertCustomerCampaignWritable();
   const { RESEND_API_KEY: apiKey, ORDER_FROM_EMAIL: from, ADMIN_PASSWORD: password } = process.env;
   if (!apiKey || !from || from.includes("@resend.dev") || !password)
     throw new Error("Verified sender, Resend key and admin password required.");
   // Production secrets are not printed or copied into the campaign log. The live
   // order API selects the authoritative order store; a local test Paystack key
-  // must never select buyers. Campaign receipts remain in Redis until Phase 6.
+  // must never select buyers. Campaign receipts follow their independent store.
   const production = parseEnv(await readFile(`${DIRECTORY}/production.env`, "utf8"));
   for (const name of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]) {
     if (!production[name] || production[name] === "[SENSITIVE]")
@@ -45,6 +40,7 @@ async function main() {
   }
   process.env.SITE_URL = "https://saunahat.co.za";
   const db = adminStore();
+  const campaign = await customerCampaignPersistence("live", "smelt100");
   const resend = new Resend(apiKey);
   await mkdir(DIRECTORY, { recursive: true, mode: 0o700 });
   const login = await fetch(`${SITE}/api/admin/session`, {
@@ -90,7 +86,7 @@ async function main() {
     }
     const orders = await completedOrders();
     const { customers, invalidEmails } = customerThankYouAudience(orders);
-    const records = (await db.hgetall<Record<string, Receipt>>(RECEIPTS)) || {};
+    const records = await campaign.receipts();
     const suppressed = new Set<string>();
     // Respect previous cart-email opt-outs, including withdrawals before purchase.
     for (const customer of customers) {
@@ -122,8 +118,7 @@ async function main() {
       (customer) => !suppressed.has(customer.email) && !records[digest(customer.email)],
     );
     const day = new Date().toISOString().slice(0, 10);
-    const dailyKey = `${PREFIX}:attempts:${day}`;
-    const usedToday = Number((await db.get(dailyKey)) || 0);
+    const usedToday = await campaign.attempts(day);
     // Leave at least five sends for ordinary store mail, in addition to the
     // campaign's own hard cap of 75. Provider quota errors stop the run.
     const availableToday = Math.max(0, Math.min(DAILY_LIMIT - usedToday, 100 - last24h - 5));
@@ -210,18 +205,7 @@ async function main() {
       };
       // A durable pending record is required BEFORE Resend. Never automatically
       // resend pending/rejected records, even after provider idempotency expires.
-      const claimed = await db.eval<unknown[], number>(
-        `
-if redis.call('GET', KEYS[3]) ~= ARGV[4] then return -1 end
-if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return 0 end
-if tonumber(redis.call('GET', KEYS[2]) or '0') >= 75 then return -1 end
-redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
-redis.call('INCR', KEYS[2])
-redis.call('EXPIRE', KEYS[3], 900)
-return 1`,
-        [RECEIPTS, dailyKey, `${PREFIX}:lock`],
-        [hash, JSON.stringify({ ...receipt, message }), day, lockToken],
-      );
+      const claimed = await campaign.claim(hash, receipt, message, day, lockToken);
       if (claimed === -1)
         throw new Error("Campaign daily limit reached or lock lost; stopped safely.");
       if (claimed !== 1) continue;
@@ -236,7 +220,7 @@ return 1`,
       if (result.error || !result.data?.id) {
         receipt.status = "rejected";
         receipt.error = result.error?.message || "No email ID returned; reconcile before retrying";
-        await db.hset(RECEIPTS, { [hash]: JSON.stringify(receipt) });
+        await campaign.settle(hash, receipt);
         await writeFile(`${DIRECTORY}/send-log.json`, JSON.stringify(records, null, 2), {
           mode: 0o600,
         });
@@ -245,7 +229,7 @@ return 1`,
       receipt.status = "accepted";
       receipt.emailId = result.data.id;
       receipt.acceptedAt = new Date().toISOString();
-      await db.hset(RECEIPTS, { [hash]: JSON.stringify(receipt) });
+      await campaign.settle(hash, receipt);
       await writeFile(`${DIRECTORY}/send-log.json`, JSON.stringify(records, null, 2), {
         mode: 0o600,
       });
@@ -256,7 +240,7 @@ return 1`,
       await delay(700);
     }
     console.log(
-      `Batch finished: ${accepted} accepted. Recipients are recorded in shared Redis and ${DIRECTORY}/send-log.json. Tomorrow requires a new explicit run.`,
+      `Batch finished: ${accepted} accepted. Recipients are recorded in the selected durable store and ${DIRECTORY}/send-log.json. Tomorrow requires a new explicit run.`,
     );
   } finally {
     if (locked)

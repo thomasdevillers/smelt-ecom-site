@@ -2,7 +2,8 @@
 
 Status — **28 November 2026:** saved conversations, the order-confirmation
 receipt/outbox, email audit snapshots/handled markers and restock signups/
-confirmation jobs are **live on Neon** after the paused cutovers below.
+confirmation jobs, checkout leads/consent, owner notices and both followup due
+queues are **live on Neon** after the paused cutovers below.
 Remaining communication adapters are not yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
 Other communication receipts, opt-outs and campaign state still use Redis.
@@ -117,7 +118,7 @@ pause transcript mutations, reconcile/roll forward, verify, then resume.
 ### Checkout followup candidate — 29 November
 
 The local candidate adds `FOLLOWUP_STORE`/`FOLLOWUPS_PAUSED` and migration
-`0011_checkout_followups` (not yet applied). Lead DTOs, physical source expiries,
+`0011_checkout_followups` (now applied). Lead DTOs, physical source expiries,
 consent, owner closure/version guards, original notice payloads and both due
 queues are preserved. The rate limits and operational cart-worker lock stay Redis.
 
@@ -138,9 +139,55 @@ queues are preserved. The rate limits and operational cart-worker lock stay Redi
 - The actual approved capture rehearsed import/reimport/exact verification with
   18 leads, two customer due entries, three accepted notices and zero owner due
   entries. No provider calls or messages were made.
-- Full suite: **1,091 passed, 32 skipped**; full lint passes. Production remains
-  Redis until clean committed build, actual Neon validation, bulk verification,
-  drained final reconciliation and separately gated pause/select/resume pass.
+- Committed source `e0eb48c` passes **1,091 tests, 32 skipped**, full lint and a
+  clean credential-free production build/TypeScript. Actual Neon validation used
+  eight independent competing transactions: exactly one notice claim succeeded;
+  duplicate acceptance and closure guards passed. All exact owned synthetic
+  **test-namespace** records were cleaned, with zero remaining and no providers.
+- Migration `0011` is applied (twelve migrations total). Bulk import and exact
+  verification passed: 18 leads, two customer due entries, three accepted notices,
+  zero mismatches. No new sends were enqueued.
+- Followup-only paused deployment `dpl_8rFBYPmRaSUrUP7txgVxn8yNqqGs` ready at
+  **29 November 10:54:44 UTC**. Functional capture/cart-worker/owner-worker/
+  unsubscribe pause, private/no-store, authentication and old-deployment fencing
+  acceptance passed. A private check initially assumed an omitted sensitive
+  feature flag was disabled; HTTP checks proved the actual enabled pause instead.
+  A subsequent transient authentication check passed on normal revalidation.
+- Final capture at **11:12 UTC** followed a **1,060.628-second** drain, exceeding
+  the predecessor's verified 300-second maximum invocation duration. Source
+  remained exactly unchanged; reconciliation checkpointed the namespace without
+  inserting or modifying records. Final plan:
+  `2b45b59364b045eca815b43b34a186f5d3c7357b6a683401f9a814a1ac076bb6`.
+  Checkout, order and payment processing remained available throughout.
+- Paused SQL deployment `dpl_Dj2DNysvt2fA6A3r1Ed73DEZmdtM` passed exact
+  destination/authentication/privacy/pause checks at **11:14 UTC**.
+  **Resumed 11:15:12 UTC**, deployment `dpl_6qyMLvE2zWf5H6HVmQ1Nu8irQuDX`.
+  Live acceptance at **11:15 UTC** again verified all 18 leads, two customer due
+  entries and three accepted notices exactly, with zero mismatches. All prior
+  SQL authorities remained unpaused; local followup flags now match production.
+  No historical notices, campaign messages or financial actions were replayed.
+  Redis source keys are retained inactive; never reimport stale data or flip back
+  after SQL writes. Cart campaigns/vouchers/receipts/links/suppressions are still
+  Redis-owned, with selected SQL lead/queue access.
+
+### Thank-you campaign-history candidate — 29 November
+
+The next independently scoped candidate adds `CUSTOMER_CAMPAIGN_STORE` and
+`CUSTOMER_CAMPAIGNS_PAUSED`, plus unapplied additive migration
+`0012_customer_campaign_history`. The explicit-live thank-you CLI reads receipts/
+daily attempt counters from its selected adapter; its Redis lock stays operational
+and cart suppressions remain on their still-authoritative Redis path.
+
+- A permanent environment/campaign/recipient identity protects pending, rejected
+  and accepted recipients alike from automatic replay. Original provider IDs,
+  idempotency identifiers, references and timestamps are retained exactly.
+- SQL recipient claim and quota increment commit together, serialized per
+  campaign, with a 75-attempt daily cap and a database-clock day recheck.
+  A pending message is frozen before the provider call; an unresolved pending
+  record cannot become eligible again even after provider idempotency expires.
+- The offline actual capture reconciles **75 accepted recipients and one
+  permanent 75-attempt counter**, zero quarantines. No campaign CLI/provider run
+  was performed. Runtime remains Redis until the separate acceptance gates pass.
 
 ### Order-confirmation receipt/outbox candidate
 

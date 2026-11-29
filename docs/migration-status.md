@@ -1,6 +1,12 @@
 # Storage migration status
 
-Last production verification: **28 November 2026, 20:32 UTC**.
+Last production verification: **29 November 2026, 11:15 UTC**.
+
+**Followup cutover complete:** source `e0eb48c`, deployment
+`dpl_6qyMLvE2zWf5H6HVmQ1Nu8irQuDX`. Lead/consent records, both due queues
+and owner notices are live on Neon. Resumed **11:15:12 UTC**; exact post-resume
+verification passed. All migrated-domain pauses are false. Cart campaign bodies,
+receipts, links, suppressions and vouchers remain Redis-owned.
 
 **Coupon cutover complete:** source `d811766`, deployment
 `dpl_9DQzruwLotLTmAZM9o3tH8ycyhSG`. Coupon authority is Neon; checkout,
@@ -10,7 +16,7 @@ All migrated-domain pauses are false; SQL payment ingestion remained open.
 ## Current outcome
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_9DQzruwLotLTmAZM9o3tH8ycyhSG` is ready with
+Production deployment `dpl_6qyMLvE2zWf5H6HVmQ1Nu8irQuDX` is ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
 **Order-confirmation receipts/outbox are also live on Neon**, with
 `ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
@@ -215,11 +221,13 @@ redeploy is now in progress.
 | Email audit snapshots/handled markers | Neon; `EMAIL_AUDIT_STORE=postgres`; first handled timestamp retained | [Phase 6 audit cutover](archive/migration/neon-redis-phase-6.md#email-audit-history-cutover) |
 | Restock signups/confirmation jobs | Neon; `RESTOCK_STORE=postgres`; existing retention/consent preserved | [Phase 6 restock cutover](archive/migration/neon-redis-phase-6.md#restock-cutover) |
 | Coupons/reservations/customer-use counts | Neon; `COUPON_STORE=postgres`, `COUPONS_PAUSED=false` | [Phase 7 coupon cutover](archive/migration/neon-redis-phase-7.md#coupon-slice) |
+| Checkout leads/consent, owner notices and owner/customer due queues | Neon; `FOLLOWUP_STORE=postgres`, `FOLLOWUPS_PAUSED=false` | [Phase 6 followup cutover](archive/migration/neon-redis-phase-6.md#checkout-followup-candidate--29-november) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
 | Inventory, locks, sessions, other communication records | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Eleven SQL migrations are applied. Coupon migration `0010`, import and production
+Twelve SQL migrations are applied, including additive followup migration `0011`.
+Coupon migration `0010`, import and production
 cutover are complete. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains
 unverified under the explicitly accepted limitation.
@@ -242,8 +250,10 @@ one new checkout lead identified by the 28 November evening refresh as live.
 Original evidence is retained, with a separately encrypted extended ownership
 map; this is not blanket approval of future keys. The fresh read-only capture
 contains 18 leads, two queue entries and three accepted owner notices, all
-approved live; the offline plan has zero quarantines. Followup SQL implementation
-is a local candidate, not yet selected or imported. Cart/voucher records remain
+approved live; the offline plan has zero quarantines. Followup source `e0eb48c`
+passes 1,091 tests (32 skipped), lint, clean build and actual Neon concurrency
+validation. Bulk import, exact final reconciliation, paused SQL and live acceptance
+passed; resumed at 11:15 UTC with all other authorities unchanged. Cart/voucher records remain
 Redis; their offline audit also found an expired pending send window, which must
 not be restarted or replayed.
 

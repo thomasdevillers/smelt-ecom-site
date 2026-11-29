@@ -30,6 +30,8 @@
     "migration:restock": "tsx --env-file-if-exists=.env.local scripts/migration/import-restock.ts",
     "migration:coupons": "tsx --env-file-if-exists=.env.local scripts/migration/import-coupons.ts",
     "migration:followups": "tsx --env-file-if-exists=.env.local scripts/migration/import-followups.ts",
+    "migration:customer-campaigns": "tsx --env-file-if-exists=.env.local scripts/migration/import-customer-campaigns.ts",
+    "migration:capture-customer-campaigns": "tsx --env-file-if-exists=.env.local scripts/migration/capture-customer-campaigns.ts",
     "migration:capture-followups": "tsx --env-file-if-exists=.env.local scripts/migration/capture-followups.ts",
     "migration:capture-coupons": "tsx --env-file-if-exists=.env.local scripts/migration/capture-coupons.ts",
     "migration:capture-restock": "tsx --env-file-if-exists=.env.local scripts/migration/capture-restock.ts",
