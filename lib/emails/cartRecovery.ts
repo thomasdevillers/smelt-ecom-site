@@ -1,4 +1,10 @@
-import { PREORDER_MODE, PREORDER_COPY, PREORDER_PRICE, REGULAR_PRICE } from "../salesMode";
+import {
+  PREORDER_MODE,
+  PREORDER_COPY,
+  PREORDER_PRICE,
+  PREORDER_SAVING,
+  REGULAR_PRICE,
+} from "../salesMode";
 import { renderEmail } from "./layout";
 import { orderItemsTable } from "./components";
 import { COLORS, FONT_STACK, escapeHtml, marketingEmailUrl } from "./theme";
@@ -47,7 +53,9 @@ export function cartRecoveryEmail(d: {
   const messages = PREORDER_MODE
     ? ([
         "You picked your Smelt, but your pre-order isn’t complete yet. Complete payment to secure your hats from the incoming batch, with priority over general restock sales.",
-        `Why wait for the restock? Pre-order for R${PREORDER_PRICE} per hat instead of the regular R${REGULAR_PRICE} — a saving of R${REGULAR_PRICE - PREORDER_PRICE} per hat. The incoming batch has a limited number of hats, and a saved cart does not secure yours.`,
+        PREORDER_SAVING > 0
+          ? `Why wait for the restock? Pre-order for R${PREORDER_PRICE} per hat instead of the regular R${REGULAR_PRICE} — a saving of R${PREORDER_SAVING} per hat. The incoming batch has a limited number of hats, and a saved cart does not secure yours.`
+          : `Why wait for the restock? Pre-order now for R${PREORDER_PRICE} per hat and get yours from the first hats in the incoming batch. The batch has a limited number of hats, and a saved cart does not secure yours.`,
         "This is the last email we’ll send about this checkout. If you want your Smelt from the incoming batch, complete your pre-order while space is available. Your saved cart is not a confirmed pre-order.",
       ] as const)
     : ([
@@ -61,7 +69,9 @@ export function cartRecoveryEmail(d: {
     preheader: PREORDER_MODE
       ? [
           `Pre-order for R${PREORDER_PRICE} per hat, plus R${d.voucher.amount} off your checkout. ${PREORDER_COPY}`,
-          `Save R${REGULAR_PRICE - PREORDER_PRICE} per hat and reserve from the incoming batch. ${PREORDER_COPY}`,
+          PREORDER_SAVING > 0
+            ? `Save R${PREORDER_SAVING} per hat and reserve from the incoming batch. ${PREORDER_COPY}`
+            : `Reserve yours from the incoming batch. ${PREORDER_COPY}`,
           `Your R${d.voucher.amount} offer expires ${expiry}. ${PREORDER_COPY}`,
         ][d.step]
       : d.step === 0
@@ -75,7 +85,7 @@ export function cartRecoveryEmail(d: {
         ? [
             p(`${escapeHtml(PREORDER_COPY)}`),
             p(
-              `R${PREORDER_PRICE} per hat during pre-orders; regular price R${REGULAR_PRICE}. Payment is taken in full to confirm your pre-order.`,
+              `R${PREORDER_PRICE} per hat${PREORDER_SAVING > 0 ? ` during pre-orders; regular price R${REGULAR_PRICE}` : ""}. Payment is taken in full to confirm your pre-order.`,
             ),
           ]
         : []),

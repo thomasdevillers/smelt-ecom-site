@@ -3,7 +3,7 @@ import { PREORDER_DATE_LABEL, PREORDER_COPY } from "../salesMode";
 import type { CartState } from "../cartReducer";
 
 // Stable storage identity: do not rename when the estimated arrival changes.
-export const PREORDER_BATCH = "2026-11-30";
+export const PREORDER_BATCH = "2026-12-15";
 export const LEGACY_PREORDER_BATCH = "2026-10-22";
 export const PREORDER_ARRIVAL = PREORDER_DATE_LABEL;
 export const PREORDER_TIMING = PREORDER_COPY;

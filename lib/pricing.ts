@@ -29,7 +29,7 @@ export const PREVIOUS_PRICING_VERSION = "hat-bundles-v2";
 export const STOCK_PRICING_VERSION = "hat-bundles-v3";
 export const PREORDER_PACK_PRICING_VERSION = "hat-bundles-v4";
 export const PRICING_VERSION = "hat-bundles-v5";
-export const THREE_HAT_PRICE = PREORDER_MODE ? 1200 : BASE_PRICE * 3 - 100;
+export const THREE_HAT_PRICE = PREORDER_MODE && BASE_PRICE === 450 ? 1200 : BASE_PRICE * 3 - 100;
 export const FOUR_HAT_PRICE = BASE_PRICE * 4 - 200;
 
 /** Keep the four-hat rate for larger orders; retain pack rules for older payments. */
