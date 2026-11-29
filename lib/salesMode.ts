@@ -1,7 +1,7 @@
 // Manual storefront switch. See docs/operations.md before changing it.
 export const PREORDER_MODE = true;
-export const PREORDER_PRICE = 550;
-export const REGULAR_PRICE = 550;
+export const PREORDER_PRICE: number = 550;
+export const REGULAR_PRICE: number = 550;
 /** Per-hat saving for pre-ordering. Discount copy is hidden when this is 0. */
 export const PREORDER_SAVING = REGULAR_PRICE - PREORDER_PRICE;
 export const PREORDER_DEADLINE = "2026-12-15T00:00:00+02:00";
