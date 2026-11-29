@@ -12,6 +12,8 @@ import {
   reviewCustomStore,
 } from "./reviewCustomPersistence";
 import { reviewDomain } from "./db/review-domain";
+import { assertReviewOutreachWritable, reviewOutreachStore } from "./reviewOutreachPersistence";
+import { reviewRequestEmail } from "./emails/reviewRequest";
 import {
   currentReviewRanking,
   rankReviewRecords,
@@ -98,10 +100,17 @@ function coloursFromOrder(items: Array<{ colour: string }>): Colour[] {
 
 export async function createReviewInvitation(
   reference: string,
-  options: { photosRequired?: boolean } = {},
+  options: { photosRequired?: boolean; queueOutreach?: boolean } = {},
 ) {
   assertOrdersWritable();
   assertReviewCustomWritable();
+  if (options.queueOutreach) {
+    assertReviewOutreachWritable();
+    if (reviewOutreachStore() !== "postgres" || reviewCustomStore() !== "postgres")
+      throw new AdminError("Atomic review outreach requires SQL reviews and outreach.", 503);
+    if (!process.env.ORDER_FROM_EMAIL || process.env.ORDER_FROM_EMAIL.includes("@resend.dev"))
+      throw new AdminError("Review outreach sender configuration is incomplete.", 503);
+  }
   const order = await getPaidOrder(reference);
   const db = adminStore();
   if (!(await orderCompletedAt(reference)))
@@ -124,7 +133,28 @@ export async function createReviewInvitation(
   };
   const ttl = REVIEW_INVITATION_DAYS * 24 * 60 * 60;
   if (reviewCustomStore() === "postgres") {
-    await (await pgReviews()).createInvitation(tokenDigest, invitation);
+    const outreach = options.queueOutreach
+      ? {
+          idempotencyKey: `review-request/${digest(reference)}`,
+          payload: {
+            status: "pending" as const,
+            startedAt: createdAt.getTime(),
+            offer: "manual_refund" as const,
+            message: {
+              from: process.env.ORDER_FROM_EMAIL!,
+              to: invitation.email,
+              ...reviewRequestEmail({
+                name: invitation.suggestedName,
+                reviewUrl: new URL(
+                  `/review/${token}`,
+                  process.env.SITE_URL || "https://saunahat.co.za",
+                ).toString(),
+              }),
+            },
+          },
+        }
+      : undefined;
+    await (await pgReviews()).createInvitation(tokenDigest, invitation, outreach);
   } else {
     await db.set(inviteKey(tokenDigest), invitation, { ex: ttl });
     await db.set(currentInviteKey(reference), tokenDigest, { ex: ttl });

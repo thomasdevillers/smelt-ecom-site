@@ -6,6 +6,7 @@ export { restockLists, restockRequests, restockConfirmationJobs } from "./restoc
 export { coupons, couponReservations, couponCustomers } from "./coupon-schema";
 export { followupLeads, followupDue, followupNotices } from "./followup-schema";
 export { customerCampaignReceipts, customerCampaignAttempts } from "./customer-campaign-schema";
+export { reviewOutreachReceipts, reviewCampaignHistory } from "./review-outreach-schema";
 import {
   check,
   foreignKey,

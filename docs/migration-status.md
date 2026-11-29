@@ -1,6 +1,12 @@
 # Storage migration status
 
-Last production verification: **29 November 2026, 11:15 UTC**.
+Last production verification: **29 November 2026, 12:00 UTC**.
+
+**Thank-you campaign-history cutover complete:** source `85fb47e`, deployment
+`dpl_AWvGUpoa4ZPFBP4VknwRPmLT7MG5`. Its 75 accepted recipient receipts and
+permanent daily attempt counter are live on Neon. Resumed **12:00:16 UTC**;
+selected-adapter DTO and normal-admin acceptance passed at **12:00 UTC**.
+All migrated-domain pauses are false; no campaign sender was invoked.
 
 **Followup cutover complete:** source `e0eb48c`, deployment
 `dpl_6qyMLvE2zWf5H6HVmQ1Nu8irQuDX`. Lead/consent records, both due queues
@@ -16,7 +22,7 @@ All migrated-domain pauses are false; SQL payment ingestion remained open.
 ## Current outcome
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_6qyMLvE2zWf5H6HVmQ1Nu8irQuDX` is ready with
+Production deployment `dpl_AWvGUpoa4ZPFBP4VknwRPmLT7MG5` is ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
 **Order-confirmation receipts/outbox are also live on Neon**, with
 `ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
@@ -222,11 +228,13 @@ redeploy is now in progress.
 | Restock signups/confirmation jobs | Neon; `RESTOCK_STORE=postgres`; existing retention/consent preserved | [Phase 6 restock cutover](archive/migration/neon-redis-phase-6.md#restock-cutover) |
 | Coupons/reservations/customer-use counts | Neon; `COUPON_STORE=postgres`, `COUPONS_PAUSED=false` | [Phase 7 coupon cutover](archive/migration/neon-redis-phase-7.md#coupon-slice) |
 | Checkout leads/consent, owner notices and owner/customer due queues | Neon; `FOLLOWUP_STORE=postgres`, `FOLLOWUPS_PAUSED=false` | [Phase 6 followup cutover](archive/migration/neon-redis-phase-6.md#checkout-followup-candidate--29-november) |
+| Thank-you campaign recipient receipts and daily quota counters | Neon; `CUSTOMER_CAMPAIGN_STORE=postgres`, `CUSTOMER_CAMPAIGNS_PAUSED=false` | [Phase 6 campaign-history cutover](archive/migration/neon-redis-phase-6.md#thank-you-campaign-history-candidate--29-november) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
 | Inventory, locks, sessions, other communication records | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Twelve SQL migrations are applied, including additive followup migration `0011`.
+Thirteen SQL migrations are applied, including followup migration `0011` and
+thank-you campaign-history migration `0012`.
 Coupon migration `0010`, import and production
 cutover are complete. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains

@@ -12,19 +12,23 @@ import {
 } from "./reviewStore";
 import { getStoredReward, publicVoucherReward, rewardQueueKey } from "./vouchers";
 import { assertReviewCustomWritable } from "./reviewCustomPersistence";
+import {
+  assertReviewOutreachWritable,
+  reviewOutreachStore,
+  reviewOutreachPaused,
+  sqlReviewOutreach,
+} from "./reviewOutreachPersistence";
+import type { ReviewOutreachReceipt } from "./reviewOutreachTypes";
+import { REVIEW_REQUEST_DELAY_DAYS } from "./reviewOutreachTypes";
 
-export const REVIEW_REQUEST_DELAY_DAYS = 10;
+export { REVIEW_REQUEST_DELAY_DAYS } from "./reviewOutreachTypes";
 const SEND_WINDOW = 23 * 60 * 60 * 1000;
 const mode = () => (process.env.PAYSTACK_SECRET_KEY?.startsWith("sk_live_") ? "live" : "test");
 const prefix = () => `smelt:review-outreach:v1:${mode()}`;
 const requestKey = (reference: string) => `${prefix()}:request:${digest(reference)}`;
 const rewardReceiptKey = (reviewId: string) => `${prefix()}:reward:${reviewId}`;
 
-type Message = { from: string; to: string; subject: string; html: string; text: string };
-type Receipt =
-  | { status: "pending"; startedAt: number; message: Message; offer?: "manual_refund" }
-  | { status: "accepted"; id: string; acceptedAt: string }
-  | { status: "skipped" | "manual"; reason: string; at: string; previous?: unknown };
+type Receipt = ReviewOutreachReceipt;
 
 function configuration() {
   const apiKey = process.env.RESEND_API_KEY;
@@ -40,6 +44,15 @@ async function deliver(
   proposed: Extract<Receipt, { status: "pending" }>,
 ): Promise<Receipt> {
   assertReviewCustomWritable();
+  assertReviewOutreachWritable();
+  if (reviewOutreachStore() === "postgres") {
+    const match = /^smelt:review-outreach:v1:(live|test):(request|reward):(.+)$/.exec(key);
+    if (!match || match[1] !== mode()) throw Error("review_outreach_identity_mismatch");
+    const kind = match[2] as "request" | "reward",
+      domain = await sqlReviewOutreach();
+    await domain.prepare(kind, match[3], idempotencyKey, proposed);
+    return (await import("./sqlReviewOutreachWorker")).deliverSQLReviewOutreach(kind, match[3]);
+  }
   const db = adminStore();
   const receipt = await db.eval<unknown[], Receipt>(
     "redis.call('SET', KEYS[1], ARGV[1], 'NX'); return redis.call('GET', KEYS[1])",
@@ -93,6 +106,10 @@ export function reviewRewardsConfigured() {
 export async function processReviewRequests(now = Date.now()) {
   assertOrdersWritable();
   assertReviewCustomWritable();
+  reviewOutreachStore();
+  if (reviewOutreachPaused()) return { paused: true };
+  if (reviewOutreachStore() === "postgres")
+    return (await import("./sqlReviewOutreachWorker")).processSQLReviewRequests(now);
   const db = adminStore();
   const lock = randomUUID();
   const lockKey = `${prefix()}:request-lock`;
@@ -198,6 +215,17 @@ export async function processReviewRequests(now = Date.now()) {
 
 export async function sendReviewReward(reviewId: string) {
   assertReviewCustomWritable();
+  assertReviewOutreachWritable();
+  if (reviewOutreachStore() === "postgres") {
+    const existing = await (await sqlReviewOutreach()).get("reward", reviewId);
+    if (existing) {
+      const receipt = await (
+        await import("./sqlReviewOutreachWorker")
+      ).deliverSQLReviewOutreach("reward", reviewId);
+      if (receipt.status === "accepted") await adminStore().zrem(rewardQueueKey(), reviewId);
+      return receipt;
+    }
+  }
   const reward = await getStoredReward(reviewId);
   if (!reward) throw new Error("review_reward_not_found");
   const message = {
@@ -216,6 +244,8 @@ export async function sendReviewReward(reviewId: string) {
 
 export async function processReviewRewards() {
   assertReviewCustomWritable();
+  reviewOutreachStore();
+  if (reviewOutreachPaused()) return { paused: true };
   const db = adminStore();
   const ids = await db.zrange<string[]>(rewardQueueKey(), 0, Date.now(), {
     byScore: true,

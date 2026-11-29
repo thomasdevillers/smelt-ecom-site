@@ -1,11 +1,13 @@
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { AdminError } from "../admin/store";
+import { AdminError, digest } from "../admin/store";
 import type { ReviewNamespace } from "../reviewNamespace";
 import type { ReviewInvitation } from "../reviewStore";
 import { REVIEW_MAX_PHOTOS, type ReviewRecord, type ReviewStatus } from "../reviews";
 import type { ReviewRanking } from "../reviewRanking";
 import * as s from "./schema";
+import { reviewOutreachDomain } from "./review-outreach";
+import type { ReviewOutreachReceipt } from "../reviewOutreachTypes";
 
 export type DomainDatabase = PgDatabase<PgQueryResultHKT, typeof s>;
 export type RankingRetry = {
@@ -129,9 +131,37 @@ export function reviewDomain(db: DomainDatabase, environment: ReviewNamespace) {
         .limit(1);
       return Boolean(row);
     },
-    async createInvitation(tokenDigest: string, invitation: ReviewInvitation) {
+    async createInvitation(
+      tokenDigest: string,
+      invitation: ReviewInvitation,
+      outreach?: {
+        idempotencyKey: string;
+        payload: Extract<ReviewOutreachReceipt, { status: "pending" }>;
+      },
+    ) {
       await db.transaction(async (tx) => {
         await lockOrder(tx, invitation.reference);
+        if (outreach) {
+          const id = digest(invitation.reference);
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${`review-outreach/${environment}/request/${id}`},0))`,
+          );
+          if (await reviewOutreachDomain(tx, environment).get("request", id))
+            throw new AdminError("Review outreach already exists for this order.", 409);
+          const [current] = await tx
+            .select()
+            .from(s.reviewInvitations)
+            .where(
+              and(
+                eq(s.reviewInvitations.environment, environment),
+                eq(s.reviewInvitations.orderReference, invitation.reference),
+                or(eq(s.reviewInvitations.state, "active"), eq(s.reviewInvitations.state, "used")),
+                gt(s.reviewInvitations.expiresAt, new Date().toISOString()),
+              ),
+            )
+            .limit(1);
+          if (current) throw new AdminError("A current review invitation already exists.", 409);
+        }
         const [existing] = await tx
           .select()
           .from(s.reviews)
@@ -173,6 +203,13 @@ export function reviewDomain(db: DomainDatabase, environment: ReviewNamespace) {
           createdAt: invitation.createdAt,
           expiresAt: invitation.expiresAt,
         });
+        if (outreach)
+          await reviewOutreachDomain(tx, environment).prepare(
+            "request",
+            digest(invitation.reference),
+            outreach.idempotencyKey,
+            outreach.payload,
+          );
       });
     },
     async invitation(tokenDigest: string) {

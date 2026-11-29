@@ -3,7 +3,8 @@
 Status — **28 November 2026:** saved conversations, the order-confirmation
 receipt/outbox, email audit snapshots/handled markers and restock signups/
 confirmation jobs, checkout leads/consent, owner notices and both followup due
-queues are **live on Neon** after the paused cutovers below.
+queues, thank-you campaign recipient receipts and daily attempt counters are
+**live on Neon** after the paused cutovers below.
 Remaining communication adapters are not yet switched. Orders/payment ingestion are already
 live on Neon under the completed [Phase 5 cutover](neon-redis-phase-5.md).
 Other communication receipts, opt-outs and campaign state still use Redis.
@@ -173,8 +174,8 @@ queues are preserved. The rate limits and operational cart-worker lock stay Redi
 ### Thank-you campaign-history candidate — 29 November
 
 The next independently scoped candidate adds `CUSTOMER_CAMPAIGN_STORE` and
-`CUSTOMER_CAMPAIGNS_PAUSED`, plus unapplied additive migration
-`0012_customer_campaign_history`. The explicit-live thank-you CLI reads receipts/
+`CUSTOMER_CAMPAIGNS_PAUSED`, plus additive migration
+`0012_customer_campaign_history` (now applied). The explicit-live thank-you CLI reads receipts/
 daily attempt counters from its selected adapter; its Redis lock stays operational
 and cart suppressions remain on their still-authoritative Redis path.
 
@@ -186,8 +187,72 @@ and cart suppressions remain on their still-authoritative Redis path.
   A pending message is frozen before the provider call; an unresolved pending
   record cannot become eligible again even after provider idempotency expires.
 - The offline actual capture reconciles **75 accepted recipients and one
-  permanent 75-attempt counter**, zero quarantines. No campaign CLI/provider run
-  was performed. Runtime remains Redis until the separate acceptance gates pass.
+  permanent 75-attempt counter**, zero quarantines. Disposable PostgreSQL
+  import/reimport/exact DTO verification passed. No campaign CLI/provider run
+  was performed.
+- Committed source `85fb47e` passes isolated credential-free production build/
+  TypeScript, full lint and **1,104 tests, 32 skipped** with two test workers.
+  An earlier four-worker run suffered worker-start/time-limit failures; the clean
+  bounded-worker run passed without changing production behavior.
+- Migration `0012` applied (thirteen total). Actual Neon validation used eight
+  independent claims for one remaining daily quota slot: exactly one succeeded,
+  duplicate/pending/accepted guards held, and every exact owned synthetic
+  test-namespace receipt/counter was cleaned with zero remaining. Bulk import/
+  exact verification passed for all 75 historical accepted receipts and the counter.
+- Paused deployment `dpl_GtKmEmrTxQ94tJdinjuy3hQwcAng` ready **11:50:26 UTC**;
+  normal-admin/private-read and actual selected-adapter DTO/pause acceptance
+  passed at **11:50 UTC**. No active local campaign sender or source campaign lock
+  was present. The new local operator adapter is paused too.
+  Checkout, orders, payments, followups and all prior SQL authorities remain
+  available/unpaused. Final reconciliation requires a 330-second drain against
+  the actual predecessor's verified 300-second maximum invocation duration.
+- Final capture at **11:56 UTC** followed a **363.176-second** drain and found
+  exactly unchanged receipts/counter, no active source lock, zero mismatches.
+  The namespace checkpointed with zero inserts/changes; final plan:
+  `5d450368f3bb8a649b81c9b6a28ff5542b8e3002626805c0d8f804672b1527ea`.
+- Paused SQL deployment `dpl_2ZEm8h5CFgvptkzVxN1eD1GgMFVG` passed exact
+  selected-adapter DTO/counter, operator-pause and authentication/privacy checks.
+  **Resumed 12:00:16 UTC**, deployment `dpl_AWvGUpoa4ZPFBP4VknwRPmLT7MG5`.
+  Live checks again matched all 75 accepted recipients and the 75-attempt counter.
+  No campaign CLI/provider sender was invoked, no message was replayed and all
+  prior SQL authorities remained unpaused. Local operator flags match production.
+  Source Redis keys remain inactive, not retired.
+
+### Review outreach/history candidate — 29 November
+
+The local candidate adds `REVIEW_OUTREACH_STORE`/`REVIEW_OUTREACH_PAUSED` and
+unapplied additive migration `0013_review_outreach_history`.
+
+- The fresh read-only source has **55 accepted outreach receipts, 55 accepted
+  refund-campaign receipts and 55 delivered observations**. Every triplet matches
+  the exact provider ID, campaign and acceptance timestamp. Offline planning has
+  zero quarantines. Original `review-refund/2026-10-08/<reference-hash>`
+  idempotency identifiers are retained, not replaced with scheduler identifiers.
+- New automatic invitations and frozen outreach preparation share one SQL
+  transaction. An existing human invitation is not revoked, and failed outbox
+  preparation rolls the new invitation back. Concurrent creators cannot rotate
+  the token behind the winning frozen message.
+- Single-send claims use leases; explicit rate/quota rejection may retry only
+  within the first 23-hour window. Imported pending receipts, expired leases,
+  network ambiguity and accepted-but-not-persisted outcomes remain held.
+- The completed private one-off campaign script was preserved with a checksum,
+  then fenced from provider/business actions after SQL order/review selection:
+  its old eligibility/invitation reads use inactive Redis records. Closing an old
+  operator session/lock remains permitted. No historical sender was run.
+  `reviews:campaign-history` provides selected SQL, read-only aggregate history
+  without fetching providers or exposing tokens/recipients/provider IDs.
+- Vouchers and their remaining reward queue stay Redis-owned for the separate
+  financial slice; review reward receipts follow selected SQL after cutover.
+  Existing SQL order/review and all other migrated authorities stay unchanged.
+  No runtime selection or production import has occurred for this candidate.
+- Full local suite passes **1,131 tests, 32 skipped** with two thread workers;
+  full lint passes. A separate fork-worker run stalled during worker startup;
+  no passing result was inferred from that incomplete run. Source TypeScript has
+  no errors apart from the already-known duplicate/stale workspace `.next/types`;
+  a clean committed build remains required.
+- The existing review-request feature flag is **not exactly the enabled value**.
+  Its exact bytes/hash are retained in private evidence and must not be corrected
+  or enabled during this migration. Migrating history must not activate a backlog.
 
 ### Order-confirmation receipt/outbox candidate
 
