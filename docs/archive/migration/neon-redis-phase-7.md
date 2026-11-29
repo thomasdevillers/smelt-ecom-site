@@ -1,7 +1,8 @@
 # Phase 7 — inventory and discount ledgers
 
 Status — **28 November 2026, 20:32 UTC:** coupons are **live on Neon**.
-Inventory, preorders and vouchers still use Redis.
+Inventory and preorders still use Redis. Cart/vouchers completed on 29 November
+at 17:11 UTC; see the later slice below.
 See [current migration status](../../migration-status.md).
 
 ## Coupon slice
@@ -93,11 +94,11 @@ retirement is approved by this slice.
   post-write rollback exercises. Read checks and synthetic tests do not prove
   these gates.
 
-## Cart/voucher slice — inactive implementation, 29 November
+## Cart/voucher slice — live on Neon, 29 November
 
-Production cart campaigns and vouchers **still use Redis**. The coupled
-`CART_EMAIL_STORE`/`VOUCHER_STORE` SQL implementation is not selected. Migrations
-`0014_cart_voucher_ledger` and `0015_cart_receipt_bindings` are not yet applied.
+Production cart campaigns and vouchers **use Neon**. The coupled
+`CART_EMAIL_STORE`/`VOUCHER_STORE` SQL implementation is selected. Migrations
+`0014_cart_voucher_ledger` and `0015_cart_receipt_bindings` are applied (16 total).
 
 - SQL campaign creation atomically writes its voucher, campaign, recovery and
   unsubscribe links, frozen first message and queue entry. Claims recheck current
@@ -121,9 +122,25 @@ Production cart campaigns and vouchers **still use Redis**. The coupled
   survive. Voucher/recovery DTOs match; zero providers or source writes.
   Plan: `2d3fa774fdbfd3b5af788e1915745306d011727041391bd2b8e7e564cee3e35a`.
 
-Still required before selection: final complete tests/lint/clean committed build,
-actual Neon concurrency checks, inactive bulk import and verification, separately
-gated financial pause/deployment, verified predecessor fencing and invocation
-drain, fresh exact reconciliation, selected-store acceptance and resume.
+- Committed candidate `772acc2` passed **1,170 tests, 32 skipped**, full lint,
+  clean credential-free production build and TypeScript. Actual Neon testing
+  with eight independent transactions produced one campaign, one send claim and
+  one single-use voucher reservation. Duplicate paid commits did not spend again;
+  exact owned synthetic rows were cleaned without touching live data/providers.
+- Inactive bulk import/exact verification passed. Paused Redis deployment
+  `dpl_76C2muvTWsSxQEyjCAcnDqEiY6LX` was ready **16:59:26 UTC**. Checkout and
+  affected workers were paused while signed SQL ingestion remained open; duplicate
+  unsupported probes persisted once with zero attempts, and bad signatures failed.
+- Actual predecessor metadata confirmed a **300-second** maximum function timeout.
+  Final read-only capture began after **420.249 seconds**, with all 206 records
+  unchanged. One checkpoint matched; zero insertions/reconciliations/mismatches.
+- Paused SQL deployment `dpl_3ybVK9db7mBrAwJTfkn5Jm47enRc` passed exact DTO,
+  recovery-page, normal-login/privacy, worker pause and old-deployment fencing
+  checks. Resumed deployment `dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ` was ready
+  **17:10:30 UTC**, with live acceptance passing at **17:11 UTC**.
+- Other authorities and feature flag bytes are unchanged; review requests remain
+  disabled. All migrated-domain pauses are false and local operator flags match.
+  No provider calls, messages, rewards or financial actions were replayed.
+
 Inventory/preorders and the final shared stock/discount transaction remain
 outstanding; no Redis retirement or provider-file cleanup is authorised.

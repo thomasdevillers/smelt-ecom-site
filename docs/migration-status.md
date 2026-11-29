@@ -1,6 +1,14 @@
 # Storage migration status
 
-Last production verification: **29 November 2026, 16:12 UTC**.
+Last production verification: **29 November 2026, 17:11 UTC**.
+
+**Cart/voucher cutover complete:** source `772acc2`, deployment
+`dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ`. All 206 source records match: 24 campaigns,
+103 links, 56 receipts and 19 voucher bodies plus four unresolved reservation
+pointers. SQL retains 16 paid reservation guards and holds the one ambiguous send.
+Resumed **17:10:30 UTC** after a **420-second** drain and unchanged-source
+reconciliation. Live acceptance passed; all migrated-domain pauses are false.
+No historical providers/actions were replayed. Inventory/preorders remain Redis.
 
 **Review outreach/history cutover complete:** source `19be033`, deployment
 `dpl_BAwXx1vX5scc7YaX8JoAszVDciSV`. Its 55 accepted outreach receipts and
@@ -8,13 +16,6 @@ Last production verification: **29 November 2026, 16:12 UTC**.
 selected-store DTO/authentication/privacy checks passed at **16:12 UTC**.
 The existing request feature flag remains unchanged and disabled; no historical
 backlog was enabled. All migrated-domain pauses are false.
-
-**Cart/voucher implementation is inactive:** production remains Redis-owned.
-A 29 November **16:46 UTC** read-only capture and disposable PostgreSQL rehearsal
-preserve 24 campaigns, 103 links, 56 receipts, 19 voucher bodies and four unknown
-reservation pointers with zero mismatches/provider calls. Draft migrations
-`0014`–`0015` are unapplied; no cart/voucher cutover has occurred.
-See [Phase 7](archive/migration/neon-redis-phase-7.md).
 
 **Thank-you campaign-history cutover complete:** source `85fb47e`, deployment
 `dpl_AWvGUpoa4ZPFBP4VknwRPmLT7MG5`. Its 75 accepted recipient receipts and
@@ -36,7 +37,7 @@ All migrated-domain pauses are false; SQL payment ingestion remained open.
 ## Current outcome
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_BAwXx1vX5scc7YaX8JoAszVDciSV` is ready with
+Production deployment `dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ` is ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
 **Order-confirmation receipts/outbox are also live on Neon**, with
 `ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
@@ -244,12 +245,13 @@ redeploy is now in progress.
 | Checkout leads/consent, owner notices and owner/customer due queues | Neon; `FOLLOWUP_STORE=postgres`, `FOLLOWUPS_PAUSED=false` | [Phase 6 followup cutover](archive/migration/neon-redis-phase-6.md#checkout-followup-candidate--29-november) |
 | Thank-you campaign recipient receipts and daily quota counters | Neon; `CUSTOMER_CAMPAIGN_STORE=postgres`, `CUSTOMER_CAMPAIGNS_PAUSED=false` | [Phase 6 campaign-history cutover](archive/migration/neon-redis-phase-6.md#thank-you-campaign-history-candidate--29-november) |
 | Review outreach receipts and original refund-campaign history | Neon; `REVIEW_OUTREACH_STORE=postgres`, `REVIEW_OUTREACH_PAUSED=false`; request enablement unchanged | [Phase 6 outreach cutover](archive/migration/neon-redis-phase-6.md#review-outreachhistory-candidate--29-november) |
+| Cart campaigns, recovery/unsubscribe links, suppressions, receipts and vouchers | Neon; `CART_EMAIL_STORE=postgres`, `VOUCHER_STORE=postgres`; both pauses false | [Phase 7 cart/voucher cutover](archive/migration/neon-redis-phase-7.md#cartvoucher-slice--live-on-neon-29-november) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
-| Inventory, locks, sessions, other communication records | Redis | Existing runtime paths |
+| Inventory/preorders and operational locks/sessions/rate limits | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Fourteen SQL migrations are applied, including followup migration `0011`,
-thank-you campaign-history migration `0012` and outreach/history migration `0013`.
+Sixteen SQL migrations are applied, including cart/voucher migrations `0014`–`0015`.
+Draft inventory migration `0016` is not applied.
 Coupon migration `0010`, import and production
 cutover are complete. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains
@@ -280,8 +282,8 @@ passed; resumed at 11:15 UTC with all other authorities unchanged. Cart/voucher 
 Redis; their offline audit also found an expired pending send window, which must
 not be restarted or replayed.
 
-1. Implement/import/cut over communication history, consent and durable jobs/outbox.
-2. Migrate inventory, preorders and vouchers with transactional invariants.
+1. Inventory/preorder runtime, import and cutover, including shared atomic
+   stock/coupon/voucher reserve, commit and release.
 4. Complete provider write-lifecycle acceptance, extended monitoring and recovery/
    post-write rollback exercises without claiming read checks prove those gates.
 5. Retire migrated Redis keys/adapters only after reconciliation, retention and
