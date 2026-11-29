@@ -12,7 +12,7 @@ import {
   shippingFee,
   SHIPPING_OPTIONS,
 } from "./pricing";
-import { PREORDER_MODE, PREORDER_COPY, REGULAR_PRICE } from "./salesMode";
+import { PREORDER_MODE, PREORDER_COPY, PREORDER_SAVING, REGULAR_PRICE } from "./salesMode";
 import type { Availability } from "./inventory/preorders";
 
 /** Reference material, never prewritten answers. Rebuilt for each question. */
@@ -35,13 +35,18 @@ export function hatKnowledge(availability: Availability | null) {
       fourHats: formatMoney(bundleSubtotal(4)),
       threeHatDeliveredSaving: formatMoney(bundleDeliveredSaving(3)),
       fourHatDeliveredSaving: formatMoney(bundleDeliveredSaving(4)),
-      bundleRule: `Any green/cream combination. Three and four hats include free express delivery. Savings compare full item prices plus R90 delivery. ${PREORDER_MODE ? "Three- and four-hat packs both cost R400 per hat." : "Four hats are best value."} Orders of four or more keep the four-hat per-hat rate for every additional hat.`,
+      bundleRule: `Any green/cream combination. Three and four hats include free express delivery. Savings compare full item prices plus R90 delivery. ${bundleSubtotal(3) / 3 === bundleSubtotal(4) / 4 ? `Three- and four-hat packs both cost ${formatMoney(bundleSubtotal(4) / 4)} per hat.` : "Four hats are best value."} Orders of four or more keep the four-hat per-hat rate for every additional hat.`,
       twoHatDiscount: "The two-hat bundle has no item discount and includes free express delivery.",
       oneHatExpressDelivery: formatMoney(shippingFee(1)),
       twoHatExpressDelivery: formatMoney(shippingFee(2)),
       preorderMode: PREORDER_MODE,
       ...(PREORDER_MODE
-        ? { regularPriceAfterRestock: formatMoney(REGULAR_PRICE), timing: PREORDER_COPY }
+        ? {
+            ...(PREORDER_SAVING > 0
+              ? { regularPriceAfterRestock: formatMoney(REGULAR_PRICE) }
+              : { preorderPriceEqualsRegularPrice: true }),
+            timing: PREORDER_COPY,
+          }
         : {}),
     },
     shipping: {
