@@ -1,11 +1,16 @@
 # Storage migration status
 
-Last production verification: **28 November 2026, 06:51 UTC**.
+Last production verification: **28 November 2026, 20:32 UTC**.
+
+**Coupon cutover complete:** source `d811766`, deployment
+`dpl_9DQzruwLotLTmAZM9o3tH8ycyhSG`. Coupon authority is Neon; checkout,
+order mutations and payment processing resumed at **20:31:40 UTC**.
+All migrated-domain pauses are false; SQL payment ingestion remained open.
 
 ## Current outcome
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_9cfCYPTf9M1LLSn2QAWn3T8SMaey` is ready with
+Production deployment `dpl_9DQzruwLotLTmAZM9o3tH8ycyhSG` is ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
 **Order-confirmation receipts/outbox are also live on Neon**, with
 `ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
@@ -209,24 +214,41 @@ redeploy is now in progress.
 | Order-confirmation receipts/jobs | Neon; `ORDER_NOTIFICATION_STORE=postgres`; permanent per-recipient identities | [Phase 6 receipt cutover](archive/migration/neon-redis-phase-6.md#order-confirmation-receiptoutbox-candidate) |
 | Email audit snapshots/handled markers | Neon; `EMAIL_AUDIT_STORE=postgres`; first handled timestamp retained | [Phase 6 audit cutover](archive/migration/neon-redis-phase-6.md#email-audit-history-cutover) |
 | Restock signups/confirmation jobs | Neon; `RESTOCK_STORE=postgres`; existing retention/consent preserved | [Phase 6 restock cutover](archive/migration/neon-redis-phase-6.md#restock-cutover) |
+| Coupons/reservations/customer-use counts | Neon; `COUPON_STORE=postgres`, `COUPONS_PAUSED=false` | [Phase 7 coupon cutover](archive/migration/neon-redis-phase-7.md#coupon-slice) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
 | Inventory, locks, sessions, other communication records | Redis | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Ten SQL migrations are applied. Additive coupon migration `0010` is a local
-candidate and is not yet applied or selected in production. Orders have now actually been
+Eleven SQL migrations are applied. Coupon migration `0010`, import and production
+cutover are complete. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains
 unverified under the explicitly accepted limitation.
 
 The coupon candidate passes **1,059 tests, 32 skipped** and full lint. Its fresh
 offline plan reconciles three scoped coupons and one released reservation with
-zero quarantines; it does not replay holds/redemptions.
+zero quarantines; it does not replay holds/redemptions. Source `d811766` also
+passes a clean build/TypeScript and actual Neon concurrency validation (eight
+competing reservations, one accepted; all owned synthetic test data cleaned up).
+Final capture followed a **405-second** drain (verified predecessor maximum:
+300 seconds); both namespaces, three coupons and one released reservation matched
+exactly, with zero holds/redemptions or mismatches. Paused SQL and resumed private
+DTO/authentication/privacy acceptance passed. No financial actions were replayed.
 See [Phase 7 implementation and remaining gates](archive/migration/neon-redis-phase-7.md).
 
 ## Outstanding production work
 
+**Followup ownership approved, 29 November:** the owner explicitly approved the
+one new checkout lead identified by the 28 November evening refresh as live.
+Original evidence is retained, with a separately encrypted extended ownership
+map; this is not blanket approval of future keys. The fresh read-only capture
+contains 18 leads, two queue entries and three accepted owner notices, all
+approved live; the offline plan has zero quarantines. Followup SQL implementation
+is a local candidate, not yet selected or imported. Cart/voucher records remain
+Redis; their offline audit also found an expired pending send window, which must
+not be restarted or replayed.
+
 1. Implement/import/cut over communication history, consent and durable jobs/outbox.
-3. Migrate inventory, preorders, coupons and vouchers with transactional invariants.
+2. Migrate inventory, preorders and vouchers with transactional invariants.
 4. Complete provider write-lifecycle acceptance, extended monitoring and recovery/
    post-write rollback exercises without claiming read checks prove those gates.
 5. Retire migrated Redis keys/adapters only after reconciliation, retention and

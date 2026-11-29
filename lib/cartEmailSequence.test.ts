@@ -44,10 +44,10 @@ const mocks = vi.hoisted(() => {
         const campaign = values.get(keys[0]) as Record<string, unknown>;
         if (args[4] === "1") {
           campaign.status = "completed";
-          queue.delete(String(args[0]));
+          if (args[5] === "1") queue.delete(String(args[0]));
         } else {
           campaign.nextStep = Number(campaign.nextStep) + 1;
-          queue.set(String(args[0]), Number(args[3]));
+          if (args[5] === "1") queue.set(String(args[0]), Number(args[3]));
         }
         campaign.nextDue = Number(args[3]);
         values.set(keys[0], campaign);
@@ -59,7 +59,7 @@ const mocks = vi.hoisted(() => {
           campaign.status = args[1];
           values.set(keys[0], campaign);
         }
-        queue.delete(String(args[0]));
+        if (args[3] === "1") queue.delete(String(args[0]));
         return 1;
       }
       if (script.includes("ARGV[1], 'NX', 'EX'")) {
@@ -73,7 +73,15 @@ const mocks = vi.hoisted(() => {
       return 1;
     }),
   };
-  return { values, queue, db, send: vi.fn(), payment: vi.fn(), voucher: vi.fn() };
+  return {
+    values,
+    queue,
+    db,
+    send: vi.fn(),
+    payment: vi.fn(),
+    voucher: vi.fn(),
+    sql: { due: vi.fn(), get: vi.fn(), remove: vi.fn(), schedule: vi.fn() },
+  };
 });
 
 vi.mock("./admin/store", async (original) => {
@@ -86,6 +94,10 @@ vi.mock("resend", () => ({
   },
 }));
 vi.mock("./payments/followupPaystack", () => ({ followupPaymentState: mocks.payment }));
+vi.mock("./followupPersistence", async (original) => ({
+  ...(await original<typeof import("./followupPersistence")>()),
+  sqlFollowups: async () => mocks.sql,
+}));
 vi.mock("./vouchers", async (original) => {
   const actual = await original<typeof import("./vouchers")>();
   return { ...actual, createAbandonedCartVoucher: mocks.voucher };
@@ -145,6 +157,39 @@ afterEach(() => {
 });
 
 describe("abandoned-cart email sequence", () => {
+  it("uses SQL leads/queues while keeping voucher/campaign writes on Redis and survives a failed queue update", async () => {
+    vi.stubEnv("FOLLOWUP_STORE", "postgres");
+    vi.stubEnv("FOLLOWUPS_PAUSED", "false");
+    vi.stubEnv("ORDER_STORE", "postgres");
+    vi.stubEnv("PAYSTACK_EVENT_STORE", "postgres");
+    vi.stubEnv("VERCEL_ENV", "");
+    mocks.sql.due.mockResolvedValue([lead().id]);
+    mocks.sql.get.mockResolvedValue(lead());
+    mocks.sql.schedule
+      .mockRejectedValueOnce(new Error("queue unavailable"))
+      .mockResolvedValue(undefined);
+    await expect(processCartEmails(now)).resolves.toMatchObject({ errors: 1, sent: 0 });
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    await processCartEmails(now);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.voucher).toHaveBeenCalledTimes(1);
+    expect(mocks.db.zrange).not.toHaveBeenCalled();
+    expect(mocks.db.zadd).not.toHaveBeenCalled();
+    expect(mocks.db.zrem).not.toHaveBeenCalled();
+    expect(mocks.db.get.mock.calls.some(([key]) => key.startsWith("smelt:followup:"))).toBe(false);
+    const finalization = mocks.db.eval.mock.calls.find(([script]) =>
+      script.includes("campaign.nextStep ~= tonumber"),
+    );
+    expect(finalization?.[2].at(-1)).toBe("0");
+    expect(mocks.sql.schedule).toHaveBeenLastCalledWith("customer", lead().id, now + 23 * 3600000);
+  });
+  it("fences cart sends and consent mutations during the followup-only cutover", async () => {
+    vi.stubEnv("FOLLOWUPS_PAUSED", "true");
+    expect(await processCartEmails(now)).toEqual({ paused: true });
+    await expect(unsubscribeCartEmails("a".repeat(43))).rejects.toThrow("paused");
+    expect(mocks.db.eval).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
   it("sends the first opted-in reminder and restores its private cart", async () => {
     queueLead(lead());
     await expect(processCartEmails(now)).resolves.toMatchObject({ sent: 1, errors: 0 });

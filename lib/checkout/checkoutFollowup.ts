@@ -5,6 +5,12 @@ import { sanitizeCart, checkoutTotal } from "./checkoutShared";
 import type { CartState } from "../cartReducer";
 import { PRODUCT } from "../product";
 import { followupPaymentState } from "../payments/followupPaystack";
+import {
+  assertFollowupsWritable,
+  followupStore,
+  followupsPaused,
+  sqlFollowups,
+} from "../followupPersistence";
 
 export const FOLLOWUP_DELAY = 30 * 60 * 1000;
 export const CUSTOMER_FOLLOWUP_DELAY = 60 * 60 * 1000;
@@ -30,12 +36,13 @@ export type FollowupLead = {
   ownerClosed?: boolean;
   closed?: boolean;
 };
-type Notice = {
+export type FollowupNotice = {
   lead: FollowupLead;
   startedAt: number;
   delivered: boolean;
   message: { from: string; to: string; subject: string; text: string };
 };
+type Notice = FollowupNotice;
 
 export function followupConfigured(): boolean {
   return (
@@ -95,6 +102,7 @@ if lead.marketingConsent and ARGV[5] == '1' then redis.call('ZADD', KEYS[3], ARG
 return 1`;
 
 export async function saveFollowup(lead: FollowupLead, ip: string): Promise<boolean> {
+  assertFollowupsWritable();
   const db = redis();
   const allowed = await db.eval<unknown[], number>(
     `
@@ -105,6 +113,10 @@ return count <= 30 and 1 or 0`,
     [],
   );
   if (!allowed) return false;
+  if (followupStore() === "postgres") {
+    await (await sqlFollowups()).save(lead, process.env.CART_EMAIL_SEQUENCE_ENABLED === "true");
+    return true;
+  }
   await db.eval(
     SAVE_FOLLOWUP,
     [followupRecordKey(lead.id), QUEUE, CUSTOMER_QUEUE],
@@ -166,6 +178,12 @@ return 1`,
 }
 
 export async function processFollowups() {
+  followupStore();
+  if (followupsPaused()) return { paused: true };
+  if (followupStore() === "postgres") {
+    const { processSQLFollowups } = await import("./sqlFollowupWorker");
+    return processSQLFollowups();
+  }
   const db = redis();
   const lockKey = `${PREFIX}lock`;
   const lock = randomUUID();

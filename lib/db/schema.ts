@@ -4,6 +4,7 @@ export { hatConversations, hatConversationTurns } from "./conversation-schema";
 export { emailAuditReports, emailAuditResolutions } from "./email-audit-schema";
 export { restockLists, restockRequests, restockConfirmationJobs } from "./restock-schema";
 export { coupons, couponReservations, couponCustomers } from "./coupon-schema";
+export { followupLeads, followupDue, followupNotices } from "./followup-schema";
 import {
   check,
   foreignKey,

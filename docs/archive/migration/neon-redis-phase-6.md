@@ -15,6 +15,13 @@ live** and selected **90 days** of saved-conversation retention, measured from t
 last recorded activity rather than import time. The private decision record and
 offline aggregate audit are in `.local/migration/phase6-resume-2026-11-27/`.
 
+On **29 November**, the owner additionally approved the one newly discovered
+unnamespaced checkout lead identified by the 28 November evening refresh.
+The extended encrypted map retains the original approvals and adds only that
+specific source key. A fresh read-only capture found no further unapproved keys:
+18 leads, two due entries and three accepted owner notices; offline planning has
+zero quarantines. This approval does not classify future unknown keys.
+
 The 27 November capture contains **455 unnamespaced communication keys**:
 
 | Source | Keys | Decision needed |
@@ -106,6 +113,34 @@ After SQL resumes, never flip back to Redis or promote the old deployment:
 pause transcript mutations, reconcile/roll forward, verify, then resume.
 
 ## Other discovered source families
+
+### Checkout followup candidate — 29 November
+
+The local candidate adds `FOLLOWUP_STORE`/`FOLLOWUPS_PAUSED` and migration
+`0011_checkout_followups` (not yet applied). Lead DTOs, physical source expiries,
+consent, owner closure/version guards, original notice payloads and both due
+queues are preserved. The rate limits and operational cart-worker lock stay Redis.
+
+- Lead and owner/customer scheduling changes commit together in SQL. Expired
+  bodies are hidden on read and cleaned without restarting retention.
+- Owner notices retain `checkout-followup/<original-version>` identities and a
+  frozen message/original 23-hour deadline. Imported undelivered notices are held
+  for manual review; network ambiguity, expired leases or accepted-but-not-
+  persisted outcomes cannot automatically replay.
+- Cart campaigns, voucher creation, receipts, recovery/unsubscribe links and
+  suppressions remain Redis-owned. Their worker uses the selected followup lead/
+  queue adapter, never stale Redis leads after SQL selection. A durable campaign/
+  receipt update precedes a SQL queue change: failure leaves retryable scheduling,
+  but the saved terminal state/next due/accepted receipt prevents duplicate sends
+  or voucher creation. This boundary is tested, not a claim of cross-store atomicity.
+- Followup pause fences capture, owner/cart workers and cart unsubscribe mutations;
+  checkout/payment/order/other migrated-domain authorities stay unchanged.
+- The actual approved capture rehearsed import/reimport/exact verification with
+  18 leads, two customer due entries, three accepted notices and zero owner due
+  entries. No provider calls or messages were made.
+- Full suite: **1,091 passed, 32 skipped**; full lint passes. Production remains
+  Redis until clean committed build, actual Neon validation, bulk verification,
+  drained final reconciliation and separately gated pause/select/resume pass.
 
 ### Order-confirmation receipt/outbox candidate
 

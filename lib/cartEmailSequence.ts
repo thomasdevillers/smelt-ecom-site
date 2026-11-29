@@ -1,7 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { Resend } from "resend";
 import { adminStore, digest } from "./admin/store";
-import { CUSTOMER_QUEUE, followupRecordKey, type FollowupLead } from "./checkout/checkoutFollowup";
+import { CUSTOMER_QUEUE, type FollowupLead } from "./checkout/checkoutFollowup";
+import { assertFollowupsWritable, followupStore, followupsPaused } from "./followupPersistence";
+import {
+  customerFollowupDue,
+  getCustomerFollowup,
+  removeCustomerFollowup,
+  scheduleCustomerFollowup,
+} from "./followupQueue";
 import { cartRecoveryEmail, type CartRecoveryStep } from "./emails/cartRecovery";
 import { followupPaymentState } from "./payments/followupPaystack";
 import { PRODUCT } from "./product";
@@ -179,36 +186,44 @@ if raw then
   campaign.updatedAt = tonumber(ARGV[3])
   redis.call('SET', KEYS[1], cjson.encode(campaign), 'KEEPTTL')
 end
-redis.call('ZREM', KEYS[2], ARGV[1])
+if ARGV[4] == '1' then redis.call('ZREM', KEYS[2], ARGV[1]) end
 return 1`,
     [campaignKey(campaign.id), CUSTOMER_QUEUE],
-    [campaign.id, status, Date.now()],
+    [campaign.id, status, Date.now(), followupStore() === "redis" ? "1" : "0"],
   );
+  if (followupStore() === "postgres") await removeCustomerFollowup(campaign.id);
 }
 
 async function finalizeStep(campaign: CartCampaign, step: CartRecoveryStep, now: number) {
   const done = step === 2;
   const nextDue = done ? now : now + NEXT_DELAYS[step];
-  await adminStore().eval(
+  const applied = await adminStore().eval(
     `
 local raw = redis.call('GET', KEYS[1])
-if not raw then redis.call('ZREM', KEYS[2], ARGV[1]); return 0 end
+if not raw then
+  if ARGV[6] == '1' then redis.call('ZREM', KEYS[2], ARGV[1]) end
+  return 0
+end
 local campaign = cjson.decode(raw)
 if campaign.status ~= 'active' or campaign.nextStep ~= tonumber(ARGV[2]) then return 0 end
 campaign.updatedAt = tonumber(ARGV[3])
 campaign.nextDue = tonumber(ARGV[4])
 if ARGV[5] == '1' then
   campaign.status = 'completed'
-  redis.call('ZREM', KEYS[2], ARGV[1])
+  if ARGV[6] == '1' then redis.call('ZREM', KEYS[2], ARGV[1]) end
 else
   campaign.nextStep = campaign.nextStep + 1
-  redis.call('ZADD', KEYS[2], ARGV[4], ARGV[1])
+  if ARGV[6] == '1' then redis.call('ZADD', KEYS[2], ARGV[4], ARGV[1]) end
 end
 redis.call('SET', KEYS[1], cjson.encode(campaign), 'KEEPTTL')
 return 1`,
     [campaignKey(campaign.id), CUSTOMER_QUEUE],
-    [campaign.id, step, now, nextDue, done ? "1" : "0"],
+    [campaign.id, step, now, nextDue, done ? "1" : "0", followupStore() === "redis" ? "1" : "0"],
   );
+  if (followupStore() === "postgres" && applied) {
+    if (done) await removeCustomerFollowup(campaign.id);
+    else await scheduleCustomerFollowup(campaign.id, nextDue);
+  }
 }
 
 async function deliver(
@@ -316,6 +331,8 @@ async function deliver(
 }
 
 export async function processCartEmails(now = Date.now()) {
+  followupStore();
+  if (followupsPaused()) return { paused: true };
   const db = adminStore();
   const lock = randomUUID();
   const lockKey = `${prefix()}:lock`;
@@ -323,17 +340,13 @@ export async function processCartEmails(now = Date.now()) {
   const counts = { sent: 0, suppressed: 0, paid: 0, deferred: 0, manual: 0, errors: 0 };
   const deadline = Date.now() + 180_000;
   try {
-    const ids = await db.zrange<string[]>(CUSTOMER_QUEUE, 0, now, {
-      byScore: true,
-      offset: 0,
-      count: 10,
-    });
+    const ids = await customerFollowupDue(now);
     for (const id of ids) {
       if (Date.now() > deadline) break;
       try {
-        const lead = parseStored(await db.get<FollowupLead>(followupRecordKey(id)));
+        const lead = parseStored(await getCustomerFollowup(id));
         if (!lead) {
-          await db.zrem(CUSTOMER_QUEUE, id);
+          await removeCustomerFollowup(id);
           counts.suppressed++;
           continue;
         }
@@ -345,19 +358,19 @@ export async function processCartEmails(now = Date.now()) {
               campaign,
               lead.marketingConsent ? "unsubscribed" : "consent_withdrawn",
             );
-          else await db.zrem(CUSTOMER_QUEUE, id);
+          else await removeCustomerFollowup(id);
           counts.suppressed++;
           continue;
         }
         if (campaign?.status && campaign.status !== "active") {
-          await db.zrem(CUSTOMER_QUEUE, id);
+          await removeCustomerFollowup(id);
           counts.suppressed++;
           continue;
         }
         const dueAt = campaign?.nextDue ?? lead.updatedAt + HOUR;
         if (now - dueAt >= SEND_WINDOW) {
           if (campaign) await stopCampaign(campaign, "manual");
-          else await db.zrem(CUSTOMER_QUEUE, id);
+          else await removeCustomerFollowup(id);
           counts.manual++;
           continue;
         }
@@ -372,19 +385,19 @@ export async function processCartEmails(now = Date.now()) {
           await db.set(campaignKey(id), campaign, { keepTtl: true });
         }
         if (campaign && campaign.nextDue > now) {
-          await db.zadd(CUSTOMER_QUEUE, { member: id, score: campaign.nextDue });
+          await scheduleCustomerFollowup(id, campaign.nextDue);
           counts.deferred++;
           continue;
         }
         const payment = await followupPaymentState(campaign?.email ?? lead.email, lead.createdAt);
         if (payment === "paid") {
           if (campaign) await stopCampaign(campaign, "paid");
-          else await db.zrem(CUSTOMER_QUEUE, id);
+          else await removeCustomerFollowup(id);
           counts.paid++;
           continue;
         }
         if (payment === "pending") {
-          await db.zadd(CUSTOMER_QUEUE, { member: id, score: now + 30 * 60 * 1000 });
+          await scheduleCustomerFollowup(id, now + 30 * 60 * 1000);
           counts.deferred++;
           continue;
         }
@@ -409,14 +422,14 @@ export async function processCartEmails(now = Date.now()) {
             failedAttempts: error.failedAttempts,
             retryInMinutes: error.delay / 60_000,
           });
-          await db.zadd(CUSTOMER_QUEUE, { member: id, score: now + error.delay });
+          await scheduleCustomerFollowup(id, now + error.delay);
           continue;
         }
         console.error("Cart recovery email deferred", {
           id: digest(id),
           code: error instanceof Error ? error.message : "unknown",
         });
-        await db.zadd(CUSTOMER_QUEUE, { member: id, score: now + RETRY_DELAY });
+        await scheduleCustomerFollowup(id, now + RETRY_DELAY);
       }
     }
     return counts;
@@ -456,6 +469,7 @@ export async function getCartRecovery(token: string): Promise<{
 }
 
 export async function unsubscribeCartEmails(token: string): Promise<boolean> {
+  assertFollowupsWritable();
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
   const db = adminStore();
   const target = parseStored(await db.get<{ email: string; id: string }>(unsubscribeKey(token)));
@@ -463,6 +477,6 @@ export async function unsubscribeCartEmails(token: string): Promise<boolean> {
   await db.set(suppressionKey(target.email), { at: new Date().toISOString(), source: "customer" });
   const campaign = parseStored(await db.get<CartCampaign>(campaignKey(target.id)));
   if (campaign) await stopCampaign(campaign, "unsubscribed");
-  else await db.zrem(CUSTOMER_QUEUE, target.id);
+  else await removeCustomerFollowup(target.id);
   return true;
 }

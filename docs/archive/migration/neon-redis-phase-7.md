@@ -1,8 +1,8 @@
 # Phase 7 — inventory and discount ledgers
 
-Status — **28 November 2026:** coupon-ledger implementation is a **local candidate,
-not yet applied or selected in production**. Inventory, preorders, coupons and
-vouchers still use Redis. See [current migration status](../../migration-status.md).
+Status — **28 November 2026, 20:32 UTC:** coupons are **live on Neon**.
+Inventory, preorders and vouchers still use Redis.
+See [current migration status](../../migration-status.md).
 
 ## Coupon slice
 
@@ -34,9 +34,41 @@ The fresh **20:01 UTC** read-only capture has **three coupons across two explici
 live/test namespaces and one released reservation**, with zero held/redemptions
 and zero quarantines. Plan:
 `ff870e702d58265ff25439540c711a285cd323202f546ad61b3b3c71189eae1f`.
-The local full suite passes **1,059 tests, 32 skipped**, and full lint passes.
-Migration `0010_coupon_ledger` is unapplied; clean build, actual Neon validation,
-bulk verification and the separate paused cutover are still required.
+Committed source `d811766` passes **1,059 tests, 32 skipped**, full lint and a
+clean credential-free production build/TypeScript. Migration
+`0010_coupon_ledger` is applied (eleven applied migrations total).
+
+- The actual captured plan passed disposable PostgreSQL import/reimport/exact
+  verification: three coupons, one released reservation, no active holds or
+  redemptions, zero mismatches.
+- Actual Neon concurrency validation ran eight competing reservations against a
+  single-capacity synthetic **test-namespace** coupon: exactly one succeeded.
+  Duplicate paid commits counted once; releasing a paid reservation was a no-op.
+  All exact owned synthetic coupon/reservation/customer rows were cleaned up;
+  no live-namespace data or providers were touched.
+- The two source namespaces have been bulk imported without replaying holds,
+  payment commits or releases. Separate paused source/target reconciliation,
+  private acceptance and selection/resume subsequently passed.
+- Exact bulk verification passed: three coupons, one released reservation, zero
+  mismatches. Normal-login baseline/private-no-store/401 acceptance passed.
+- Paused deployment `dpl_CT1PJB2c6eVgn3qPnS9q4yo3fXj2` ready at
+  **20:16:28 UTC**. Checkout is fenced before stock allocation; coupon/order
+  mutations and payment workers are paused, while SQL ingestion stays available.
+  Other SQL authorities remain unchanged. Exact Redis DTO/pause/old-deployment
+  fencing checks passed at **20:17 UTC**.
+- A signed unsupported probe was acknowledged twice but stored once, with zero
+  attempts while paused; invalid signatures returned 401. No payments, holds,
+  redemptions or messages were replayed.
+- Actual predecessor deployment metadata confirms a **300-second** maximum
+  function timeout; the final capture requires a **330-second** minimum drain.
+  Final capture followed a **405.22-second** drain: source unchanged, both
+  namespaces checkpointed, zero inserted/reconciled rows and zero mismatches.
+- Paused SQL deployment `dpl_ADKmrraYpgDPYBWp4RiWNVWmH3uD` passed exact
+  DTO/authentication/privacy and financial-pause acceptance at **20:30 UTC**.
+  Resumed deployment `dpl_9DQzruwLotLTmAZM9o3tH8ycyhSG` became ready at
+  **20:31:40 UTC**; live acceptance passed at **20:32 UTC**. All migrated-domain
+  pauses are false. Local operator flags match; ordinary test payment credentials
+  were not changed. No historical financial actions were replayed.
 
 ## Cutover dependencies
 
