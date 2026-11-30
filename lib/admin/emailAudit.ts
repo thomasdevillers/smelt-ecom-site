@@ -6,6 +6,7 @@
 // every `smeltp-` checkout. Receipt keys mirror lib/orderConfirmation.ts.
 import { adminStore, AdminError, digest } from "./store";
 import { stockScope } from "../inventory/stockEnvironment";
+import { inventoryStore, sqlInventory } from "../inventory/inventoryPersistence";
 import { verifyTransaction } from "../payments/paystack";
 import { orderNotificationStore, sqlOrderNotifications } from "../orderNotificationPersistence";
 import { assertEmailAuditWritable, emailAuditStore, sqlEmailAudit } from "../emailAuditPersistence";
@@ -54,9 +55,9 @@ const state = (receipt: { status?: string } | null | undefined): ReceiptState =>
 export async function runEmailAudit(now = Date.now()): Promise<EmailAuditReport> {
   assertEmailAuditWritable();
   const db = adminStore();
-  const ledger =
-    (await db.hgetall<Record<string, Allocation>>(`smelt:preorders:v1:${stockScope()}:orders`)) ??
-    {};
+  const ledger: Record<string, Allocation> = inventoryStore() === "postgres" ?
+    Object.fromEntries((await (await sqlInventory()).allocations()).map(row => [row.reference, row.payload])) :
+    (await db.hgetall<Record<string, Allocation>>(`smelt:preorders:v1:${stockScope()}:orders`)) ?? {};
   const cutoff = now - GRACE_PERIOD_MS;
   const paid = Object.entries(ledger)
     .filter(([, order]) => order.status === "paid" && Date.parse(order.createdAt ?? "") <= cutoff)

@@ -113,6 +113,13 @@
       "when": 1795970372531,
       "tag": "0015_cart_receipt_bindings",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795971779791,
+      "tag": "0016_inventory_purchase_ledger",
+      "breakpoints": true
     }
   ]
 }

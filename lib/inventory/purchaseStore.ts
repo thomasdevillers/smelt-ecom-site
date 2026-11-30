@@ -17,6 +17,7 @@ import {
 } from "./preorders";
 import type { CartState } from "../cartReducer";
 import { paystackEventConfig } from "../payments/paystackEventConfig";
+import { assertInventoryWritable, inventoryStore, sqlInventory } from "./inventoryPersistence";
 
 const prefix = () => `smelt:preorders:v1:${stockScope()}`;
 const stockKey = () => `smelt:inventory:v1:${stockScope()}:available`;
@@ -24,6 +25,8 @@ const quotaKey = (batch: string = PREORDER_BATCH) => `${prefix()}:capacity:${bat
 const receivedKey = (batch: string = PREORDER_BATCH) => `${prefix()}:received:${batch}`;
 // Untagged allocations belong to the original ledger, including stock-only sales.
 async function allocationBatch(reference: string): Promise<string> {
+  if (inventoryStore() === "postgres")
+    return (await (await sqlInventory()).allocation(reference))?.batch ?? LEGACY_PREORDER_BATCH;
   const order = await adminStore().hget<{ batch?: string }>(`${prefix()}:orders`, reference);
   return order?.batch ?? LEGACY_PREORDER_BATCH;
 }
@@ -40,6 +43,17 @@ async function seed() {
   );
 }
 export async function getAvailability(): Promise<Availability> {
+  if (inventoryStore() === "postgres") {
+    const { stock, quota } = await (await sqlInventory()).balances();
+    return {
+      green: PREORDER_MODE ? 0 : stock.green,
+      cream: PREORDER_MODE ? 0 : stock.cream,
+      preorder: { green: PREORDER_MODE ? quota.green : 0, cream: PREORDER_MODE ? quota.cream : 0 },
+      batch: PREORDER_BATCH,
+      timing: PREORDER_TIMING,
+      localTest: localStockTest(),
+    };
+  }
   await seed();
   const values = await adminStore().eval<(string | number)[], number[]>(
     `return {tonumber(redis.call('HGET', KEYS[1], 'green')), tonumber(redis.call('HGET', KEYS[1], 'cream')), tonumber(redis.call('HGET', KEYS[2], 'green')), tonumber(redis.call('HGET', KEYS[2], 'cream'))}`,
@@ -125,11 +139,33 @@ export async function reservePurchase(
   reference: string,
   consent?: unknown,
 ): Promise<{ reserved: boolean; preorder?: PreorderDetails }> {
-  await seed();
+  assertInventoryWritable();
   const d = consent as { batch?: string; quantities?: CartState; accepted?: boolean } | undefined;
   const accepted = d?.accepted === true && d.batch === PREORDER_BATCH && PREORDER_MODE;
   const safe = (n: unknown) =>
     typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 99 ? n : 0;
+  if (inventoryStore() === "postgres") {
+    const result = await (
+      await sqlInventory()
+    ).reserve(cart, reference, PREORDER_MODE, {
+      green: accepted ? safe(d?.quantities?.green) : 0,
+      cream: accepted ? safe(d?.quantities?.cream) : 0,
+    });
+    return {
+      reserved: result.reserved,
+      ...(result.preorderGreen + result.preorderCream > 0
+        ? {
+            preorder: {
+              batch: PREORDER_BATCH,
+              arrival: PREORDER_ARRIVAL,
+              timing: "dispatch" as const,
+              quantities: { green: result.preorderGreen, cream: result.preorderCream },
+            },
+          }
+        : {}),
+    };
+  }
+  await seed();
   const r = await adminStore().eval<(string | number)[], number[]>(
     RESERVE_PURCHASE,
     [stockKey(), quotaKey(), `${prefix()}:orders`, `${prefix()}:received:${PREORDER_BATCH}`],
@@ -189,6 +225,8 @@ allocatePaid(KEYS[2], KEYS[3], KEYS[1], KEYS[4])
 return 1
 `;
 export async function commitPurchase(reference: string, cart: CartState) {
+  assertInventoryWritable();
+  if (inventoryStore() === "postgres") return (await sqlInventory()).commit(reference, cart);
   const batch = await allocationBatch(reference);
   return (
     Number(
@@ -202,6 +240,8 @@ export async function commitPurchase(reference: string, cart: CartState) {
 }
 
 export async function batchReceived(batch = PREORDER_BATCH) {
+  if (inventoryStore() === "postgres")
+    return (await (await sqlInventory()).balances(batch)).quota.received !== null;
   return Boolean(await adminStore().get(`${prefix()}:received:${batch}`));
 }
 
@@ -226,12 +266,15 @@ redis.call('SET', KEYS[4], ARGV[3])
 return 1
 `;
 export async function receiveBatch(green: unknown, cream: unknown) {
+  assertInventoryWritable();
   if (
     ![green, cream].every(
       (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 10000,
     )
   )
     throw new AdminError("Enter the actual received quantity for each colour.");
+  if (inventoryStore() === "postgres")
+    return (await sqlInventory()).receive(green as number, cream as number);
   await seed();
   const result = Number(
     await adminStore().eval(
@@ -276,6 +319,11 @@ export const EXPIRE_PURCHASE = RELEASE_ALLOCATION;
 
 // For initialization rejection, before a payable link is known to exist.
 export async function releaseRejectedPurchase(reference: string) {
+  assertInventoryWritable();
+  if (inventoryStore() === "postgres") {
+    await (await import("./checkoutLedger")).releaseCheckoutLedgers(reference);
+    return;
+  }
   const batch = await allocationBatch(reference);
   await adminStore().eval(
     RELEASE_REJECTED_PURCHASE,
@@ -293,6 +341,9 @@ interface PurchaseAllocation extends CartState {
 // Reconcile before releasing: a missing webhook must not free a paid order.
 // Pending payments and provider errors retain their holds for the next run.
 export async function expirePurchaseReservations(now = Date.now()) {
+  assertInventoryWritable();
+  if (inventoryStore() === "postgres")
+    return (await import("./sqlInventoryExpiry")).expireSQLPurchaseReservations(now);
   const orders =
     (await adminStore().hgetall<Record<string, PurchaseAllocation>>(`${prefix()}:orders`)) || {};
   const cutoff = new Date(now - RESERVATION_TTL_SECONDS * 1000).toISOString();
@@ -391,12 +442,26 @@ export async function expirePurchaseReservations(now = Date.now()) {
 
 export async function purchaseNeedsReview(reference: string) {
   if (!reference.startsWith("smeltp-")) return false;
+  if (inventoryStore() === "postgres")
+    return (await (await sqlInventory()).allocation(reference))?.status !== "paid";
   const order = await adminStore().hget<PurchaseAllocation>(`${prefix()}:orders`, reference);
   return !order || order.status !== "paid";
 }
 
 /** Read-only input for SQL fulfilment filters while allocations remain in Redis. */
 export async function fulfilmentAllocationOverrides() {
+  if (inventoryStore() === "postgres") {
+    const result: Record<string, { green: number; cream: number }> = {};
+    for (const { reference, payload: d } of await (await sqlInventory()).allocations())
+      if (
+        d.status === "paid" &&
+        [d.preorderGreen, d.preorderCream].every(
+          (n) => Number.isSafeInteger(n) && Number(n) >= 0 && Number(n) <= 99,
+        )
+      )
+        result[reference] = { green: d.preorderGreen!, cream: d.preorderCream! };
+    return result;
+  }
   const allocations =
     (await adminStore().hgetall<
       Record<string, { status?: string; preorderGreen?: number; preorderCream?: number }>
@@ -431,11 +496,15 @@ export async function resolvePurchasePreorder(
     !reference.startsWith("smeltp-")
   )
     return original;
-  const allocation = await adminStore().hget<
-    PurchaseAllocation & { preorderGreen: number; preorderCream: number }
-  >(`${prefix()}:orders`, reference);
+  const allocation =
+    inventoryStore() === "postgres"
+      ? await (await sqlInventory()).allocation(reference)
+      : await adminStore().hget<
+          PurchaseAllocation & { preorderGreen: number; preorderCream: number }
+        >(`${prefix()}:orders`, reference);
   if (!allocation || allocation.status !== "paid") return original;
   const { preorderGreen: green, preorderCream: cream } = allocation;
+  if (typeof green !== "number" || typeof cream !== "number") return original;
   if (
     ![green, cream].every((n) => Number.isSafeInteger(n) && n >= 0) ||
     green > original.quantities.green ||

@@ -5,6 +5,8 @@ import { sendMetaPurchase } from "../metaConversions";
 import { commitInventory } from "../inventory/inventory";
 import { commitVoucher, parseVoucherMetadata } from "../vouchers";
 import type { PaystackEvent } from "./paystackEvent";
+import { inventoryStore } from "../inventory/inventoryPersistence";
+import { commitCheckoutLedgers } from "../inventory/checkoutLedger";
 
 /** Existing provider/Redis processing, shared during the staged migration. */
 export async function handleLegacyPaystackEvent(event: PaystackEvent) {
@@ -29,24 +31,37 @@ export async function handleLegacyPaystackEvent(event: PaystackEvent) {
       );
       return new Response("ok", { status: 200 });
     }
-    if (
-      typeof d.metadata?.inventoryReservation === "string" ||
-      d.reference?.startsWith("smeltp-")
-    ) {
+    const inventoryRequired =
+      (typeof d.metadata?.inventoryReservation === "string" ||
+        d.reference?.startsWith("smeltp-")) === true;
+    if (inventoryStore() === "postgres") {
       try {
-        const committed =
-          d.metadata?.inventoryReservation === d.reference &&
-          (await commitInventory(d.reference!, cart));
-        if (!committed) return new Response("inventory reconciliation pending", { status: 503 });
+        if (
+          !d.reference ||
+          (inventoryRequired && d.metadata?.inventoryReservation !== d.reference) ||
+          !(await commitCheckoutLedgers(d.reference, cart, d.metadata?.voucher, inventoryRequired))
+        )
+          return new Response("financial reconciliation pending", { status: 503 });
       } catch {
-        return new Response("inventory reconciliation pending", { status: 503 });
+        return new Response("financial reconciliation pending", { status: 503 });
       }
-    }
-    try {
-      if (!d.reference || !(await commitVoucher(d.reference, d.metadata?.voucher)))
+    } else {
+      if (inventoryRequired) {
+        try {
+          const committed =
+            d.metadata?.inventoryReservation === d.reference &&
+            (await commitInventory(d.reference!, cart));
+          if (!committed) return new Response("inventory reconciliation pending", { status: 503 });
+        } catch {
+          return new Response("inventory reconciliation pending", { status: 503 });
+        }
+      }
+      try {
+        if (!d.reference || !(await commitVoucher(d.reference, d.metadata?.voucher)))
+          return new Response("voucher reconciliation pending", { status: 503 });
+      } catch {
         return new Response("voucher reconciliation pending", { status: 503 });
-    } catch {
-      return new Response("voucher reconciliation pending", { status: 503 });
+      }
     }
     try {
       await sendOrderNotifications({

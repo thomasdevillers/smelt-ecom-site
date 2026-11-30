@@ -28,6 +28,8 @@ import { readJsonObject } from "@/lib/http/readJson";
 import { limitCheckout } from "@/lib/checkout/rateLimit";
 import { assertCouponsWritable } from "@/lib/couponPersistence";
 import { assertVouchersWritable } from "@/lib/cartVoucherPersistence";
+import { assertInventoryWritable, inventoryStore } from "@/lib/inventory/inventoryPersistence";
+import { reserveCheckoutLedgers } from "@/lib/inventory/checkoutLedger";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -51,6 +53,7 @@ export async function POST(request: Request) {
   try {
     assertCouponsWritable();
     assertVouchersWritable();
+    assertInventoryWritable();
   } catch {
     return Response.json(
       { error: "Checkout is temporarily paused. Please try again shortly." },
@@ -133,9 +136,23 @@ export async function POST(request: Request) {
   }
   const reservationId = createInventoryReservationId().replace("smelt-", "smeltp-");
   let reservation;
+  let voucher: VoucherMetadata | undefined;
   try {
-    reservation = await reservePurchase(cart, reservationId, body.preorderConsent);
+    if (inventoryStore() === "postgres") {
+      const prepared = await reserveCheckoutLedgers(
+        cart,
+        reservationId,
+        body.preorderConsent,
+        body.voucherCode,
+        email,
+        shippingMethod,
+      );
+      reservation = prepared;
+      voucher = prepared.voucher;
+    } else reservation = await reservePurchase(cart, reservationId, body.preorderConsent);
   } catch (error) {
+    if (error instanceof AdminError)
+      return Response.json({ error: error.message }, { status: error.status });
     console.error("Inventory reservation failed:", error);
     return Response.json(
       { error: "We couldn't confirm stock right now. Please try again." },
@@ -151,8 +168,11 @@ export async function POST(request: Request) {
       { status: 409 },
     );
   }
-  let voucher: VoucherMetadata | undefined;
-  if (typeof body.voucherCode === "string" && body.voucherCode.trim()) {
+  if (
+    inventoryStore() === "redis" &&
+    typeof body.voucherCode === "string" &&
+    body.voucherCode.trim()
+  ) {
     try {
       voucher = await reserveVoucher(
         body.voucherCode,

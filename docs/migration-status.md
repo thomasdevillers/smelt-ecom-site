@@ -1,5 +1,33 @@
 # Storage migration status
 
+## Production source divergence — 30 November 2026
+
+**Cutovers are blocked pending coordinated recovery.** At **06:00 UTC**, the
+current production deployment was found to be `dpl_2XyExHptdLsc7nR2PvPjfRjo1tpy`,
+Git source `fa42e4451eace9123cae21d9bf96d3c779a97d97`, deployed **29 November
+21:03 UTC**. It contains the new R550 / 15 December preorder storefront changes,
+but is missing the locally retained migration commits from `a09ead9` through
+`a3c8f19`. Store flags remain SQL and pauses false, but flags alone do not prove
+authority: this source lacks the later SQL communication/coupon/cart/voucher
+adapters and can write old Redis paths.
+
+Do not redeploy the old pinned candidate and undo the December storefront, or
+blindly restore SQL over intervening Redis writes. Coordinate other deployments,
+combine the intended storefront and guarded migration source, audit/reconcile
+all affected datasets under effective pauses, and verify before resuming.
+Unnamespaced new records still require explicit ownership; no historical
+provider actions may be replayed.
+
+A fresh encrypted read-only inventory capture at **06:00 UTC** contains **16
+keys**, zero unstable records, and a new explicitly live `2026-12-15` capacity
+of **150 green / 100 cream**. The current inventory draft quarantines that
+unreviewed batch rather than discarding it or resetting balances.
+Its full test suite passes **1,206 tests, 32 skipped** and lint; migration `0016`
+is still unapplied and the draft has not been deployed. No new production
+configuration, balances, imports or provider actions were changed in this
+30 November investigation. The verified cutovers below describe the preceding
+production state, not proof of the current deployment's adapters.
+
 Last production verification: **29 November 2026, 17:11 UTC**.
 
 **Cart/voucher cutover complete:** source `772acc2`, deployment

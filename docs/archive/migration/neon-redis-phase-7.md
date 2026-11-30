@@ -1,5 +1,13 @@
 # Phase 7 — inventory and discount ledgers
 
+**30 November blocker:** an intervening Git deployment omitted the local
+migration commits while opening the R550 / 15 December preorder campaign.
+SQL flags are unchanged but no longer prove runtime authority. Inventory cutover
+is stopped pending coordinated source recovery and reconciliation; see the
+[current incident status](../../migration-status.md#production-source-divergence--30-november-2026).
+The new explicitly live December capacity (150 green / 100 cream) is preserved
+and quarantined by the inactive importer, not reset or promoted from another scope.
+
 Status — **28 November 2026, 20:32 UTC:** coupons are **live on Neon**.
 Inventory and preorders still use Redis. Cart/vouchers completed on 29 November
 at 17:11 UTC; see the later slice below.

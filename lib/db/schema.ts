@@ -1,4 +1,11 @@
 import { sql } from "drizzle-orm";
+export {
+  inventoryBalances,
+  preorderBatches,
+  purchaseAllocations,
+  legacyStockReservations,
+  inventorySourceMarkers,
+} from "./inventory-schema";
 export { researchResponses, researchRateLimits } from "./research-schema";
 export { hatConversations, hatConversationTurns } from "./conversation-schema";
 export { emailAuditReports, emailAuditResolutions } from "./email-audit-schema";
