@@ -183,6 +183,17 @@ Audit all cron handlers, webhook handlers and CLI scripts, not only the web appl
 
 ## 8. Phase 7 — Migrate inventory, preorders, coupons and vouchers
 
+**Production cutover completed 30 November:** inventory/preorders now use Neon
+with shared atomic stock/coupon/voucher reserve, commit and release. Final paused
+import preserved 281 allocations, seven batches, three stock balances and both
+historical guards/markers after a 353-second drain. Paused/live acceptance passed
+and checkout resumed at 17:19 UTC. December remaining capacity is 146 green /
+100 cream; no opening-balance reset or historical provider replay occurred.
+See [Phase 7 evidence](neon-redis-phase-7.md#inventory-cutover-evidence--30-november-2026)
+and [current authority/status](../../migration-status.md). All durable-business
+store selectors now use Neon; real-provider lifecycle acceptance, extended
+monitoring and provider recovery remain outstanding. No Redis retirement is approved.
+
 This is the highest-risk phase and happens last.
 
 Replace Lua workflows with PostgreSQL transactions using:

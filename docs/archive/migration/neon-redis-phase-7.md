@@ -1,5 +1,61 @@
 # Phase 7 — inventory and discount ledgers
 
+## Inventory cutover evidence — 30 November 2026
+
+Candidate `45d6956fe9c35c3af92f2d02cc054f99bc0332f9` passed a pinned,
+credential-free production build, TypeScript, lint and **1,224 tests / 32 skipped**.
+Migration `0016` is applied. Actual Neon contention checks used an isolated
+synthetic schema, then removed only that owned schema: eight competing
+transactions produced one stock winner; stock/coupon commit, invalid-total and
+mismatched-discount rollback, concurrent paid replay and preorder release passed.
+No customer rows or providers were touched by those tests.
+
+Paused deployment `dpl_CauNRbE9QUPe3wM3hT3gj2SafUoh` passed live acceptance
+at **17:08:44 UTC**. Checkout, stock writes and dependent workers were effectively
+paused, the predecessor was fenced, and signed SQL webhook ingestion stayed
+open with duplicate requests persisted once. Existing SQL authorities and exact
+review/cart feature-flag bytes were preserved; review requests remain disabled.
+
+After a **353.084-second** drain (verified predecessor maximum **300 seconds**),
+the final encrypted inventory capture imported exactly:
+
+- **281 allocations across three namespaces**, with original payloads.
+- **Three available-stock rows and seven preorder batches**.
+- **One legacy stock-commit guard and one correction marker**, without replay.
+- Live available stock **0 green / 0 cream**, December remaining capacity
+  **146 green / 100 cream**; the four newly allocated green units were not reset.
+- The isolated local-preorder-test namespace retained `paymentMode=none` and its
+  old hold, with no automatic expiry or live/test financial ownership.
+
+All three namespace checkpoints and exact verification passed. A separate
+post-import source capture matched the imported records exactly. Only inventory
+tables and their import checkpoints were written; no stale financial-state
+reimport occurred. Final plan:
+`d325b4d4d06d71ced763607c1e3f995052de488f41a87f4fc4a5f5b106b5a332`.
+
+The encrypted pre-cutover SQL before-image contains **54 tables / 36,168 rows**.
+A disposable PostgreSQL restore passed exact SQL-record comparison across all
+tables, including financial/accepted-message history and external-file
+references, without source writes or provider actions. This does **not** verify
+Neon provider point-in-time recovery; that accepted risk remains tracked.
+
+Selected SQL deployment `dpl_C2RVQDS1YSPzmEnFfdSMAAxcu8v3` passed paused
+acceptance at **17:17:45 UTC**. Checkout and affected workers resumed on
+`dpl_G4yEJb73n2WHTvZ8X6XhXFbNqKqU` at **17:19:14 UTC**; live SQL acceptance
+passed at **17:19:40 UTC**, with all pauses false. Normal admin/privacy,
+storefront, selected SQL reads and exact flag preservation passed.
+
+Initial read-only monitoring confirms **146 remaining + 4 active green
+promises = 150**, and **100 remaining cream**, with zero available stock. The
+live namespace has 199 paid, 75 expired and four released allocations; the local
+namespace retains two paid and one held allocation. The existing payment
+manual-review case predates this cutover and is unchanged; the only pending
+event is the inert nonpayment migration probe. Nothing was retried to clear it.
+
+All durable-business domain selectors now use Neon. Controlled real-provider
+lifecycle acceptance, extended monitoring and provider recovery remain tracked.
+No Redis retirement or provider-file cleanup is authorised.
+
 **30 November recovery:** an intervening Git deployment omitted the migration
 adapters while opening R550 / 15 December preorders. Coordinated source recovery,
 drained reconciliation and live acceptance completed at **06:33 UTC** with all
@@ -92,7 +148,7 @@ After SQL writes, do not flip back to Redis or promote old source. Pause affecte
 mutations, reconcile/roll forward and verify before resuming. No source-key
 retirement is approved by this slice.
 
-## Still outstanding
+## Historical remaining scope after the coupon cutover
 
 - Inventory/preorder capacities, batches, allocations, reservations and receipt of
   stock, with concurrency and late-payment invariants.
@@ -101,7 +157,10 @@ retirement is approved by this slice.
 - Remaining Phase 6 followup/cart/campaign consent, links and notification jobs.
 - Controlled real-provider write-lifecycle acceptance, monitoring and recovery/
   post-write rollback exercises. Read checks and synthetic tests do not prove
-  these gates.
+   these gates.
+
+The inventory/voucher and communication implementations listed above have since
+been cut over; the 30 November evidence at the top governs current authority.
 
 ## Cart/voucher slice — live on Neon, 29 November
 
@@ -151,10 +210,12 @@ Production cart campaigns and vouchers **use Neon**. The coupled
   disabled. All migrated-domain pauses are false and local operator flags match.
   No provider calls, messages, rewards or financial actions were replayed.
 
-Inventory/preorders and the final shared stock/discount transaction remain
-outstanding; no Redis retirement or provider-file cleanup is authorised.
+At the end of the 29 November cart/voucher slice, inventory/preorders and the
+shared stock/discount transaction remained outstanding. They were completed on
+30 November as recorded above. No Redis retirement or provider-file cleanup is
+authorised.
 
-## Inventory draft — 30 November, not selected
+## Historical inventory draft — 30 November morning, not yet selected
 
 The combined December/recovery candidate preserves all three stock namespaces.
 The original local-preorder-test hold remains isolated with no live/test payment
@@ -180,4 +241,5 @@ missing/mismatched metadata and unknown voucher outcomes cannot silently release
 or spend only half an allocation. Mutations fail closed under inventory/order
 pauses; previews cannot select production inventory SQL. Tests, clean committed
 build, actual Neon validation/import and gated cutover must finish before
-`INVENTORY_STORE=postgres` is selected. Migration `0016` remains unapplied.
+`INVENTORY_STORE=postgres` could be selected. At that morning checkpoint, migration
+`0016` was unapplied; the completed cutover evidence above supersedes these gates.

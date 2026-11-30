@@ -1,6 +1,43 @@
 # Storage migration status
 
-Last production verification: **30 November 2026, 06:44 UTC**.
+Last production verification: **30 November 2026, 17:20 UTC**.
+
+## Inventory cutover complete — 30 November 2026
+
+Production `dpl_G4yEJb73n2WHTvZ8X6XhXFbNqKqU`, pinned source `45d6956`, is
+live with `INVENTORY_STORE=postgres` and every affected pause false. Checkout and
+workers resumed at **17:19:14 UTC**; live acceptance passed at **17:19:40 UTC**.
+The **R550 / 15 December** offer and original feature-flag bytes are unchanged;
+review requests remain disabled. All durable-business store selectors now use Neon.
+
+After a **353.084-second drain**, final import/exact verification preserved **281
+allocations across three namespaces, three stock balances, seven batches, one
+legacy commit guard and one historical correction marker**. A second capture
+proved the source unchanged after import. The local-preorder-test hold retains
+no live/test financial ownership or automatic expiry. Live available stock is
+**0 / 0**; remaining December capacity is **146 green / 100 cream**, preserving
+the four newly allocated green units rather than resetting opening capacity.
+No historical payments, messages, rewards or other provider actions were replayed.
+
+Paused Redis/SQL and live SQL acceptance passed normal admin authentication,
+privacy, storefront, exact selected inventory, effective worker/stock fences,
+old-deployment protection and durable signed webhook ingestion. Initial live
+monitoring confirms the capacity invariant, namespace ownership and all selectors/
+pauses. One unchanged pre-existing payment manual-review case remains held;
+the only pending event is the inert migration probe, not a customer payment.
+
+The clean committed archive passes **1,224 tests, 32 skipped**, lint, production
+build and TypeScript without credentials. Migration `0016` is applied. Actual
+Neon contention passed in an isolated owned schema, which was then removed;
+no production customer rows were modified by those tests. Eight competing stock
+transactions produced one winner; shared discount/stock rollback and duplicate
+paid transitions passed.
+
+An encrypted repeatable-read before-image contains **54 tables / 36,168 rows**.
+Its disposable in-memory PostgreSQL restore passed exact record comparison for
+every table, preserving file references and accepted/financial history without
+provider calls. This is an application-backup rehearsal, **not verified Neon
+provider recovery**. The accepted provider-recovery risk remains outstanding.
 
 ## Source recovery complete — 30 November
 
@@ -52,14 +89,15 @@ missing these migration adapters merely because SQL flags are configured.
 The merged recovery source passes **1,174 tests, 32 skipped**, lint and a
 credential-free production build/TypeScript, including current December pricing,
 historical payment snapshots and stock mutation pause checks.
-Inventory/preorders remain Redis-owned; the new live December capacity is
-**150 green / 100 cream** and must not be reset. Inventory migration `0016`
-remains an unapplied, undeployed draft in the original workspace.
+At recovery completion, inventory/preorders remained Redis-owned and December
+opening capacity was **150 green / 100 cream**. See the maintenance-window and
+fresh-capture records above/below for subsequent progress; never reset capacity
+to that opening balance after new allocations.
 
-## Inactive inventory candidate
+## Inventory candidate and pre-cutover evidence
 
-The draft has been merged with the verified December recovery source; it remains
-unselected and must not be pushed/deployed as finished work. A disposable
+The candidate was merged with the verified December recovery source before
+the final cutover. A disposable
 PostgreSQL rehearsal exactly imported/reimported **280 allocations across three
 namespaces, seven batches, one legacy stock-commit guard and one historical
 correction marker**. All **200 paid allocations** remained idempotent without
@@ -70,8 +108,8 @@ Shared SQL stock/coupon/voucher transactions now cover reserve, commit and
 release, including missing/mismatched discount metadata and unresolved imported
 voucher pointers. Receipt, reallocation and expiry retain original promises;
 only verified failed/abandoned payments can expire a due hold. Actual Neon
-concurrency, final clean committed build, inactive import and a separately gated
-inventory cutover remain outstanding.
+concurrency, clean committed build, final paused import, selected-store acceptance
+and resume have all passed.
 
 At **16:57 UTC**, a fresh encrypted read-only inventory capture/rehearsal
 preserved **281 allocations**, including **201 paid** allocations, and current
@@ -115,10 +153,10 @@ receipts, links, suppressions and vouchers remain Redis-owned.
 order mutations and payment processing resumed at **20:31:40 UTC**.
 All migrated-domain pauses are false; SQL payment ingestion remained open.
 
-## Current outcome
+## Historical order/communication cutover evidence
 
 **Orders, fulfilment/shipping and durable payment ingestion are live on Neon.**
-Production deployment `dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ` is ready with
+The earlier production deployment `dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ` was ready with
 `ORDER_STORE=postgres`, `PAYSTACK_EVENT_STORE=postgres`, and both pauses false.
 **Order-confirmation receipts/outbox are also live on Neon**, with
 `ORDER_NOTIFICATION_STORE=postgres`, `ORDER_NOTIFICATIONS_PAUSED=false`.
@@ -145,8 +183,8 @@ updated without changing the ordinary local test Paystack key.
 - Existing reviews/photos/custom links and checkout passed read checks.
   **933 tests passed, 32 skipped**, clean production build/TypeScript and
   changed-file lint passed.
-- Fixes are retained in local commit **`a09ead9`** on top of the preserved
-  `b8be1f0` review fix. Nothing has been pushed during this migration session.
+- Fixes were retained in local commit **`a09ead9`** on top of the preserved
+  `b8be1f0` review fix, then published in the coordinated recovery history.
 
 **Phase 6 decisions received:** the owner confirmed all **455 unnamespaced
 communication keys** are live and chose **90-day saved-conversation retention**.
@@ -179,7 +217,7 @@ See [Phase 6 scope and runbook](archive/migration/neon-redis-phase-6.md).
 
 Neon recovery remains unverified with the risk accepted for this cutover.
 Controlled real-provider new-payment/fulfilment write-lifecycle acceptance,
-extended monitoring and later-domain migrations remain outstanding.
+extended monitoring and provider recovery exercises remain outstanding.
 
 The chronological preflight/cutover notes below preserve intermediate states;
 the current outcome and authority table govern any continuation.
@@ -328,11 +366,12 @@ redeploy is now in progress.
 | Review outreach receipts and original refund-campaign history | Neon; `REVIEW_OUTREACH_STORE=postgres`, `REVIEW_OUTREACH_PAUSED=false`; request enablement unchanged | [Phase 6 outreach cutover](archive/migration/neon-redis-phase-6.md#review-outreachhistory-candidate--29-november) |
 | Cart campaigns, recovery/unsubscribe links, suppressions, receipts and vouchers | Neon; `CART_EMAIL_STORE=postgres`, `VOUCHER_STORE=postgres`; both pauses false | [Phase 7 cart/voucher cutover](archive/migration/neon-redis-phase-7.md#cartvoucher-slice--live-on-neon-29-november) |
 | Research | Neon schema and application code deployed; no new submission test in this cutover | Same status |
-| Inventory/preorders and operational locks/sessions/rate limits | Redis | Existing runtime paths |
+| Inventory/preorders/allocations | Neon; `INVENTORY_STORE=postgres`, `INVENTORY_PAUSED=false`; shared stock/coupon/voucher transactions | [30 November inventory evidence](archive/migration/neon-redis-phase-7.md#inventory-cutover-evidence--30-november-2026) |
+| Operational locks/sessions/rate limits | Redis, retained | Existing runtime paths |
 | Review/custom files | Blob / R2 respectively | Existing runtime paths |
 
-Sixteen SQL migrations are applied, including cart/voucher migrations `0014`–`0015`.
-Draft inventory migration `0016` is not applied.
+Seventeen SQL migrations are applied, including cart/voucher migrations `0014`–`0015`
+and inventory migration `0016`.
 Coupon migration `0010`, import and production
 cutover are complete. Orders have now actually been
 imported, verified and cut over, not merely provisioned. Neon recovery remains
@@ -363,12 +402,15 @@ passed; resumed at 11:15 UTC with all other authorities unchanged. Cart/voucher 
 Redis; their offline audit also found an expired pending send window, which must
 not be restarted or replayed.
 
-1. Inventory/preorder runtime, import and cutover, including shared atomic
-   stock/coupon/voucher reserve, commit and release.
-4. Complete provider write-lifecycle acceptance, extended monitoring and recovery/
-   post-write rollback exercises without claiming read checks prove those gates.
-5. Retire migrated Redis keys/adapters only after reconciliation, retention and
-   explicit approval. Redis operational state, Blob and R2 remain necessary.
+1. Complete a controlled real-provider write-lifecycle acceptance with the owner;
+   read checks and synthetic tests do not prove a live purchase/fulfilment lifecycle.
+2. Continue monitoring and complete provider recovery/post-write rollback
+   exercises. The encrypted SQL application's disposable restore has passed,
+   but Neon provider recovery remains unverified under the accepted risk.
+3. Preserve the existing held payment case for explicit reconciliation, not retry.
+4. Retire migrated Redis keys/adapters only after reconciliation, retention and
+   explicit approval. No retirement or provider-file cleanup is currently approved.
+   Redis operational state, Blob and R2 remain necessary.
 
 These steps cannot be replaced by deleting legacy files or flipping defaults.
 The live order dashboard now uses indexed SQL pagination. Legacy business keys
