@@ -6,6 +6,7 @@ import {
   PREORDER_DATE_LABEL,
   PREORDER_DEADLINE,
   PREORDER_PRICE,
+  PREORDER_SAVING,
   REGULAR_PRICE,
 } from "@/lib/salesMode";
 import { formatMoney } from "@/lib/pricing";
@@ -32,9 +33,11 @@ export default function PreorderPrice() {
         </div>
       </div>
       <div className={styles.arrival}>
-        <p className={styles.increase}>
-          Price increases to <strong>{formatMoney(REGULAR_PRICE)}</strong> when stock arrives.
-        </p>
+        {PREORDER_SAVING > 0 && (
+          <p className={styles.increase}>
+            Price increases to <strong>{formatMoney(REGULAR_PRICE)}</strong> when stock arrives.
+          </p>
+        )}
         <time dateTime={PREORDER_DEADLINE}>Ships on {PREORDER_DATE_LABEL}</time>
         <div
           className={styles.countdown}

@@ -1,6 +1,7 @@
 vi.mock("./salesMode", async (original) => ({
   ...(await original<typeof import("./salesMode")>()),
   PREORDER_MODE: true,
+  PREORDER_PRICE: 450,
 }));
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { createHash, createHmac } from "node:crypto";

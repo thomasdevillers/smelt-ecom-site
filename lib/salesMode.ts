@@ -1,10 +1,12 @@
 // Manual storefront switch. See docs/operations.md before changing it.
-export const PREORDER_MODE = false;
-export const PREORDER_PRICE = 450;
-export const REGULAR_PRICE = 550;
-export const PREORDER_DEADLINE = "2026-11-30T00:00:00+02:00";
-export const PREORDER_DATE_LABEL = "30 November 2026";
-export const PREORDER_COPY = "Pre-orders ship on 30 November.";
+export const PREORDER_MODE = true;
+export const PREORDER_PRICE: number = 550;
+export const REGULAR_PRICE: number = 550;
+/** Per-hat saving for pre-ordering. Discount copy is hidden when this is 0. */
+export const PREORDER_SAVING = REGULAR_PRICE - PREORDER_PRICE;
+export const PREORDER_DEADLINE = "2026-12-15T00:00:00+02:00";
+export const PREORDER_DATE_LABEL = "15 December 2026";
+export const PREORDER_COPY = "Pre-orders ship on 15 December.";
 
 export function countdownParts(now: number) {
   const seconds = Math.max(0, Math.floor((Date.parse(PREORDER_DEADLINE) - now) / 1000));

@@ -7,7 +7,7 @@ import Button from "@/components/ui/Button";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { COLOURS, PRODUCT } from "@/lib/product";
 import { BASE_PRICE, formatMoney } from "@/lib/pricing";
-import { PREORDER_COPY, PREORDER_MODE } from "@/lib/salesMode";
+import { PREORDER_COPY, PREORDER_MODE, PREORDER_SAVING } from "@/lib/salesMode";
 import { SITE_URL, jsonLdScript } from "@/lib/seo";
 import styles from "./page.module.css";
 
@@ -95,7 +95,8 @@ export default function Home() {
                   <div>
                     <h3>{variant.name}</h3>
                     <p className={styles.price}>
-                      {formatMoney(BASE_PRICE)} each{PREORDER_MODE ? " · Pre-order price" : ""}
+                      {formatMoney(BASE_PRICE)} each
+                      {PREORDER_MODE && PREORDER_SAVING > 0 ? " · Pre-order price" : ""}
                     </p>
                     <span>Shop the {variant.name} sauna hat</span>
                   </div>

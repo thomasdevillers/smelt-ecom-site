@@ -18,6 +18,7 @@ import {
 import type { CartState } from "../cartReducer";
 import { paystackEventConfig } from "../payments/paystackEventConfig";
 import { assertInventoryWritable, inventoryStore, sqlInventory } from "./inventoryPersistence";
+import { assertOrdersWritable } from "../orderPersistence";
 
 const prefix = () => `smelt:preorders:v1:${stockScope()}`;
 const stockKey = () => `smelt:inventory:v1:${stockScope()}:available`;
@@ -139,6 +140,7 @@ export async function reservePurchase(
   reference: string,
   consent?: unknown,
 ): Promise<{ reserved: boolean; preorder?: PreorderDetails }> {
+  assertOrdersWritable();
   assertInventoryWritable();
   const d = consent as { batch?: string; quantities?: CartState; accepted?: boolean } | undefined;
   const accepted = d?.accepted === true && d.batch === PREORDER_BATCH && PREORDER_MODE;
@@ -225,6 +227,7 @@ allocatePaid(KEYS[2], KEYS[3], KEYS[1], KEYS[4])
 return 1
 `;
 export async function commitPurchase(reference: string, cart: CartState) {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (inventoryStore() === "postgres") return (await sqlInventory()).commit(reference, cart);
   const batch = await allocationBatch(reference);
@@ -266,6 +269,7 @@ redis.call('SET', KEYS[4], ARGV[3])
 return 1
 `;
 export async function receiveBatch(green: unknown, cream: unknown) {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (
     ![green, cream].every(
@@ -319,6 +323,7 @@ export const EXPIRE_PURCHASE = RELEASE_ALLOCATION;
 
 // For initialization rejection, before a payable link is known to exist.
 export async function releaseRejectedPurchase(reference: string) {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (inventoryStore() === "postgres") {
     await (await import("./checkoutLedger")).releaseCheckoutLedgers(reference);
@@ -341,6 +346,7 @@ interface PurchaseAllocation extends CartState {
 // Reconcile before releasing: a missing webhook must not free a paid order.
 // Pending payments and provider errors retain their holds for the next run.
 export async function expirePurchaseReservations(now = Date.now()) {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (inventoryStore() === "postgres")
     return (await import("./sqlInventoryExpiry")).expireSQLPurchaseReservations(now);

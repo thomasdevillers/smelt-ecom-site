@@ -1,34 +1,58 @@
 # Storage migration status
 
-## Production source divergence — 30 November 2026
+Last production verification: **30 November 2026, 06:33 UTC**.
 
-**Cutovers are blocked pending coordinated recovery.** At **06:00 UTC**, the
-current production deployment was found to be `dpl_2XyExHptdLsc7nR2PvPjfRjo1tpy`,
-Git source `fa42e4451eace9123cae21d9bf96d3c779a97d97`, deployed **29 November
-21:03 UTC**. It contains the new R550 / 15 December preorder storefront changes,
-but is missing the locally retained migration commits from `a09ead9` through
-`a3c8f19`. Store flags remain SQL and pauses false, but flags alone do not prove
-authority: this source lacks the later SQL communication/coupon/cart/voucher
-adapters and can write old Redis paths.
+## Source recovery complete — 30 November
 
-Do not redeploy the old pinned candidate and undo the December storefront, or
-blindly restore SQL over intervening Redis writes. Coordinate other deployments,
-combine the intended storefront and guarded migration source, audit/reconcile
-all affected datasets under effective pauses, and verify before resuming.
-Unnamespaced new records still require explicit ownership; no historical
-provider actions may be replayed.
+Production `dpl_F4c2MLqMvniVUuBUsMNPvgQU7F8Z`, source `b14dcbd`, restores the
+guarded SQL adapters and preserves the **R550 / 15 December** storefront.
+All original store selectors remain SQL and all 13 recovery pauses are false.
+Review-request and cart enablement flags retain their exact original values;
+review requests remain disabled. Live normal-login/privacy, checkout and
+storefront checks passed at **06:33 UTC**.
 
-A fresh encrypted read-only inventory capture at **06:00 UTC** contains **16
-keys**, zero unstable records, and a new explicitly live `2026-12-15` capacity
-of **150 green / 100 cream**. The current inventory draft quarantines that
-unreviewed batch rather than discarding it or resetting balances.
-Its full test suite passes **1,206 tests, 32 skipped** and lint; migration `0016`
-is still unapplied and the draft has not been deployed. No new production
-configuration, balances, imports or provider actions were changed in this
-30 November investigation. The verified cutovers below describe the preceding
-production state, not proof of the current deployment's adapters.
+An intervening Git deployment of `fa42e44` at **29 November 21:03 UTC** omitted
+the locally retained migration commits. That source could write old Redis paths
+despite SQL environment flags. The owner approved coordinated recovery and
+paused other deployments. An isolated recovery worktree combined both December
+storefront commits with the migration history; the unfinished inventory draft
+was not included or deployed.
 
-Last production verification: **29 November 2026, 17:11 UTC**.
+- Paused combined-source deployment `dpl_CtoTtjTZukBmyHy5hdgS23doWoGB` became
+  ready at **06:10:41 UTC**. Stock mutation/expiry guards also respect the order
+  pause. Authentication, effective worker/financial pauses, old-deployment
+  fencing and open/deduplicated signed SQL ingestion were verified.
+- Final encrypted Redis capture began after a **366.156-second** drain
+  (actual predecessor maximum **300 seconds**). An encrypted, repeatable-read
+  SQL snapshot retained 49 tables/30,549 rows as recovery evidence, not a claim
+  of verified provider recovery.
+- Previously imported conversations and 422 accepted order receipts are unchanged.
+  Newer SQL-only records were preserved: one conversation, two order receipts,
+  four restock signups and four accepted restock jobs. Coupons, cart/vouchers,
+  thank-you campaign history and review outreach/history matched exactly.
+- The owner specifically approved the newly discovered **30 November ~05:24 UTC**
+  unnamespaced checkout lead and its delivered owner notice as live. Recovery
+  added only that lead, already-accepted notice and customer due entry, retaining
+  original consent, delivery evidence, due time and expiry. This is not blanket
+  approval of future unnamespaced records.
+- The newer audit snapshot was reconciled against actual SQL receipts, removing
+  one stale-Redis false positive while retaining its original run time and all
+  handled markers. Raw source/SQL evidence remains encrypted.
+- The transaction checked **25 protected SQL tables** against the captured
+  before-image; all other newer SQL records and permanent accepted guards remain
+  unchanged. Exact post-write checkpoint verification passed.
+- Resumed at **06:31:19 UTC**, with live acceptance at **06:33 UTC**. No historical
+  messages, payments, refunds, rewards or other provider actions were replayed.
+
+The owner approved publishing the reconciled migration/December history to
+`origin/main` to prevent another stale Git deployment. Never deploy a branch
+missing these migration adapters merely because SQL flags are configured.
+The merged recovery source passes **1,174 tests, 32 skipped**, lint and a
+credential-free production build/TypeScript, including current December pricing,
+historical payment snapshots and stock mutation pause checks.
+Inventory/preorders remain Redis-owned; the new live December capacity is
+**150 green / 100 cream** and must not be reset. Inventory migration `0016`
+remains an unapplied, undeployed draft in the original workspace.
 
 **Cart/voucher cutover complete:** source `772acc2`, deployment
 `dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ`. All 206 source records match: 24 campaigns,

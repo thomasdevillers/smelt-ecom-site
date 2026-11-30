@@ -5,6 +5,7 @@ import type { CartState } from "../cartReducer";
 import type { Colour } from "../product";
 import { localStockTest, stockScope } from "./stockEnvironment";
 import { assertInventoryWritable, inventoryStore, sqlInventory } from "./inventoryPersistence";
+import { assertOrdersWritable } from "../orderPersistence";
 
 export const INITIAL_STOCK: Readonly<Record<Colour, number>> = {
   green: 9,
@@ -124,6 +125,7 @@ export async function reserveInventory(
   cart: CartState,
   reservationId: string,
 ): Promise<{ reserved: boolean; stock: InventorySnapshot }> {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (inventoryStore() === "postgres")
     return (await sqlInventory()).legacyReserve(cart, reservationId);
@@ -146,6 +148,7 @@ export async function reserveInventory(
 }
 
 export async function releaseInventory(reservationId: string): Promise<boolean> {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (inventoryStore() === "postgres") return (await sqlInventory()).legacyRelease(reservationId);
   const k = keys();
@@ -157,6 +160,7 @@ export async function releaseInventory(reservationId: string): Promise<boolean> 
 }
 
 export async function commitInventory(reservationId: string, cart: CartState): Promise<boolean> {
+  assertOrdersWritable();
   assertInventoryWritable();
   if (reservationId.startsWith("smeltp-"))
     return (await import("./purchaseStore")).commitPurchase(reservationId, cart);
