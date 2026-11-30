@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { countdownParts, PREORDER_MODE, PREORDER_PRICE, PREORDER_DATE_LABEL, PREORDER_SAVING } from "./salesMode";
+import {
+  countdownParts,
+  PREORDER_MODE,
+  PREORDER_PRICE,
+  PREORDER_DATE_LABEL,
+  PREORDER_SAVING,
+} from "./salesMode";
 import { paidCheckoutTotal } from "./checkout/checkoutShared";
 
 afterEach(() => {
