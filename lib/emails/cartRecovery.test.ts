@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const salesMode = vi.hoisted(() => ({ preorder: true }));
 vi.mock("../salesMode", async (original) => ({
   ...(await original<typeof import("../salesMode")>()),
+  PREORDER_PRICE: 450,
+  PREORDER_SAVING: 100,
+  PREORDER_COPY: "Pre-orders ship on 30 November.",
   get PREORDER_MODE() {
     return salesMode.preorder;
   },

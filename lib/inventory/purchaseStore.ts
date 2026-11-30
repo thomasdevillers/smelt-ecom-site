@@ -17,6 +17,7 @@ import {
 } from "./preorders";
 import type { CartState } from "../cartReducer";
 import { paystackEventConfig } from "../payments/paystackEventConfig";
+import { assertOrdersWritable } from "../orderPersistence";
 
 const prefix = () => `smelt:preorders:v1:${stockScope()}`;
 const stockKey = () => `smelt:inventory:v1:${stockScope()}:available`;
@@ -125,6 +126,7 @@ export async function reservePurchase(
   reference: string,
   consent?: unknown,
 ): Promise<{ reserved: boolean; preorder?: PreorderDetails }> {
+  assertOrdersWritable();
   await seed();
   const d = consent as { batch?: string; quantities?: CartState; accepted?: boolean } | undefined;
   const accepted = d?.accepted === true && d.batch === PREORDER_BATCH && PREORDER_MODE;
@@ -189,6 +191,7 @@ allocatePaid(KEYS[2], KEYS[3], KEYS[1], KEYS[4])
 return 1
 `;
 export async function commitPurchase(reference: string, cart: CartState) {
+  assertOrdersWritable();
   const batch = await allocationBatch(reference);
   return (
     Number(
@@ -226,6 +229,7 @@ redis.call('SET', KEYS[4], ARGV[3])
 return 1
 `;
 export async function receiveBatch(green: unknown, cream: unknown) {
+  assertOrdersWritable();
   if (
     ![green, cream].every(
       (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 10000,
@@ -276,6 +280,7 @@ export const EXPIRE_PURCHASE = RELEASE_ALLOCATION;
 
 // For initialization rejection, before a payable link is known to exist.
 export async function releaseRejectedPurchase(reference: string) {
+  assertOrdersWritable();
   const batch = await allocationBatch(reference);
   await adminStore().eval(
     RELEASE_REJECTED_PURCHASE,
@@ -293,6 +298,7 @@ interface PurchaseAllocation extends CartState {
 // Reconcile before releasing: a missing webhook must not free a paid order.
 // Pending payments and provider errors retain their holds for the next run.
 export async function expirePurchaseReservations(now = Date.now()) {
+  assertOrdersWritable();
   const orders =
     (await adminStore().hgetall<Record<string, PurchaseAllocation>>(`${prefix()}:orders`)) || {};
   const cutoff = new Date(now - RESERVATION_TTL_SECONDS * 1000).toISOString();

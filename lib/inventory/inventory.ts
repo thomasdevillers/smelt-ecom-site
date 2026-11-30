@@ -4,6 +4,7 @@ import { Redis } from "@upstash/redis";
 import type { CartState } from "../cartReducer";
 import type { Colour } from "../product";
 import { localStockTest, stockScope } from "./stockEnvironment";
+import { assertOrdersWritable } from "../orderPersistence";
 
 export const INITIAL_STOCK: Readonly<Record<Colour, number>> = {
   green: 9,
@@ -119,6 +120,7 @@ export async function reserveInventory(
   cart: CartState,
   reservationId: string,
 ): Promise<{ reserved: boolean; stock: InventorySnapshot }> {
+  assertOrdersWritable();
   const k = keys();
   const result = await store().eval(
     RESERVE_STOCK,
@@ -138,6 +140,7 @@ export async function reserveInventory(
 }
 
 export async function releaseInventory(reservationId: string): Promise<boolean> {
+  assertOrdersWritable();
   const k = keys();
   return (
     Number(
@@ -147,6 +150,7 @@ export async function releaseInventory(reservationId: string): Promise<boolean> 
 }
 
 export async function commitInventory(reservationId: string, cart: CartState): Promise<boolean> {
+  assertOrdersWritable();
   if (reservationId.startsWith("smeltp-"))
     return (await import("./purchaseStore")).commitPurchase(reservationId, cart);
   const k = keys();

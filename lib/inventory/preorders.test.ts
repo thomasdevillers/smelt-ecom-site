@@ -43,7 +43,7 @@ describe("pre-order customer promise", () => {
     expect(parsePreorder(preorder)).toEqual(preorder);
     expect(email.subject).toContain("pre-order");
     for (const content of [email.text, email.html, owner.text, owner.html]) {
-      expect(content).toContain("Your pre-order ships on 30 November 2026.");
+      expect(content).toContain(`Your pre-order ships on ${PREORDER_ARRIVAL}.`);
       expect(content).toContain("Courier transit starts after dispatch.");
       expect(content).not.toContain("15 October");
       expect(content).not.toContain("Delivery follows arrival");

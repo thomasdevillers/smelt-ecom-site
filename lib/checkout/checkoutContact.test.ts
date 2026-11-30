@@ -5,6 +5,7 @@ vi.mock("@/lib/checkout/rateLimit", () => ({ limitCheckout: vi.fn() }));
 vi.mock("../salesMode", async (original) => ({
   ...(await original<typeof import("../salesMode")>()),
   PREORDER_MODE: true,
+  PREORDER_PRICE: 450,
 }));
 vi.mock("@/lib/payments/paystack", () => ({
   isPaystackConfigured: () => true,

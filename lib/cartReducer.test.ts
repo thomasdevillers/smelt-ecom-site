@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("./salesMode", async (original) => ({
   ...(await original<typeof import("./salesMode")>()),
   PREORDER_MODE: true,
+  PREORDER_PRICE: 450,
 }));
 import { cartReducer, emptyCart, cartCount, cartSubtotal, type CartState } from "./cartReducer";
 

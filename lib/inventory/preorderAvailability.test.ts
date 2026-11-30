@@ -65,7 +65,7 @@ describe("manual pre-order availability", () => {
       }),
     ).toMatchObject({
       reserved: true,
-      preorder: { arrival: "30 November 2026", timing: "dispatch" },
+      preorder: { arrival: "15 December 2026", timing: "dispatch" },
     });
     expect(mocks.eval.mock.calls.at(-1)?.[2]).toEqual([
       "campaign",
