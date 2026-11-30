@@ -5,7 +5,12 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import * as s from "./schema";
 import { inventoryDomain } from "./inventory-ledger";
-import { LEGACY_PREORDER_BATCH, PREORDER_BATCH } from "../inventory/preorders";
+import {
+  LEGACY_PREORDER_BATCH,
+  PREORDER_BATCH,
+  PREVIOUS_PREORDER_BATCH,
+} from "../inventory/preorders";
+import { eq } from "drizzle-orm";
 const client = new PGlite({ extensions: { pg_trgm } }),
   db = drizzle(client, { schema: s });
 let ms = Date.now();
@@ -26,17 +31,15 @@ beforeEach(async () => {
     { id: "local-preorder-test", paymentMode: "none" },
   ]);
   await db.insert(s.inventoryBalances).values({ environment: "test", green: 1, cream: 0 });
-  await db
-    .insert(s.preorderBatches)
-    .values(
-      [PREORDER_BATCH, LEGACY_PREORDER_BATCH].map((batch) => ({
-        environment: "test",
-        batch,
-        green: 2,
-        cream: 2,
-        received: null,
-      })),
-    );
+  await db.insert(s.preorderBatches).values(
+    [PREORDER_BATCH, LEGACY_PREORDER_BATCH].map((batch) => ({
+      environment: "test",
+      batch,
+      green: 2,
+      cream: 2,
+      received: null,
+    })),
+  );
 });
 it("accepts one of eight stock reservations without overselling, and never seeds a missing namespace", async () => {
   const results = await Promise.all(
@@ -176,5 +179,33 @@ it("does not automatically expire the isolated old local-preorder-test hold", as
   expect(await domain.allocation("old-local")).toBeNull();
   expect((await inventoryDomain(db, "local-preorder-test").allocation("old-local"))?.status).toBe(
     "held",
+  );
+});
+it("fails closed for a namespace without December capacity while preserving its historical operations", async () => {
+  await db.delete(s.preorderBatches).where(eq(s.preorderBatches.batch, PREORDER_BATCH));
+  await db.insert(s.preorderBatches).values({
+    environment: "test",
+    batch: PREVIOUS_PREORDER_BATCH,
+    green: 2,
+    cream: 1,
+    received: null,
+  });
+  await domain.reserve(
+    { green: 1, cream: 0 },
+    "november-hold",
+    true,
+    { green: 1, cream: 0 },
+    PREVIOUS_PREORDER_BATCH,
+  );
+  await expect(domain.balances()).rejects.toThrow("not_imported");
+  await expect(
+    domain.reserve({ green: 1, cream: 0 }, "december-hold", true, { green: 1, cream: 0 }),
+  ).rejects.toThrow("not_imported");
+  expect(await domain.allocation("december-hold")).toBeNull();
+  expect(await domain.commit("november-hold", { green: 1, cream: 0 })).toBe(true);
+  expect(await domain.receive(1, 0, PREVIOUS_PREORDER_BATCH)).toBe(true);
+  expect((await domain.balances(PREVIOUS_PREORDER_BATCH)).stock.green).toBe(1);
+  expect((await db.select().from(s.preorderBatches)).map((row) => row.batch)).not.toContain(
+    PREORDER_BATCH,
   );
 });

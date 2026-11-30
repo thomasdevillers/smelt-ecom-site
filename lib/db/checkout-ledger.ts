@@ -15,32 +15,91 @@ export function checkoutLedger(db: Database, environment: "live" | "test", clock
     tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`inventory/${environment}`},0))`,
     );
+  async function discountReservations(tx: Database, reference: string) {
+    const hash = digest(reference);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`coupon:${environment}:${hash}`},0))`,
+    );
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`voucher/${environment}/${hash}`},0))`,
+    );
+    const [coupon] = await tx
+      .select()
+      .from(s.couponReservations)
+      .where(
+        and(
+          eq(s.couponReservations.environment, environment),
+          eq(s.couponReservations.referenceHash, hash),
+        ),
+      )
+      .for("update");
+    const [voucher] = await tx
+      .select()
+      .from(s.voucherReservations)
+      .where(
+        and(
+          eq(s.voucherReservations.environment, environment),
+          eq(s.voucherReservations.referenceHash, hash),
+        ),
+      )
+      .for("update");
+    return { coupon, voucher };
+  }
   async function commitDiscount(tx: Database, reference: string, value: unknown) {
-    const metadata = parseVoucherMetadata(value);
-    if (!metadata) return value === undefined || value === null;
+    const metadata = parseVoucherMetadata(value),
+      prior = await discountReservations(tx, reference);
+    if (!metadata)
+      return (value === undefined || value === null) && !prior.coupon && !prior.voucher;
+    if (metadata.kind === "coupon" ? !!prior.voucher : !!prior.coupon) return false;
     return metadata.kind === "coupon"
       ? couponDomain(tx, environment, clock).commit(reference, metadata)
       : voucherDomain(tx, environment, clock).commit(reference, metadata.id, metadata.amount);
   }
   async function releaseDiscount(tx: Database, reference: string, value?: unknown) {
-    const metadata = parseVoucherMetadata(value);
-    if (metadata?.kind === "coupon") await couponDomain(tx, environment, clock).release(reference);
-    else if (metadata) await voucherDomain(tx, environment, clock).release(reference, metadata.id);
+    const metadata = parseVoucherMetadata(value),
+      prior = await discountReservations(tx, reference),
+      unresolved = () => {
+        throw Error("discount_release_requires_reconciliation");
+      };
+    if (!metadata && value !== undefined && value !== null) unresolved();
+    if (metadata?.kind === "coupon") {
+      if (
+        !prior.coupon ||
+        prior.coupon.couponId !== metadata.id ||
+        prior.coupon.amountMinor !== metadata.amount * 100 ||
+        prior.coupon.state !== "held" ||
+        prior.voucher
+      )
+        unresolved();
+      await couponDomain(tx, environment, clock).release(reference);
+    } else if (metadata) {
+      if (
+        !prior.voucher ||
+        prior.voucher.voucherId !== metadata.id ||
+        prior.voucher.amountMinor !== metadata.amount * 100 ||
+        prior.voucher.state !== "held" ||
+        prior.coupon
+      )
+        unresolved();
+      if (!(await voucherDomain(tx, environment, clock).release(reference, metadata.id)))
+        unresolved();
+    }
     // Expiry can use an authenticated allocation reference without retaining
     // provider metadata; discover both reservation ledgers under the same lock.
     else {
-      await couponDomain(tx, environment, clock).release(reference);
-      const [reservation] = await tx
-        .select()
-        .from(s.voucherReservations)
-        .where(
-          and(
-            eq(s.voucherReservations.environment, environment),
-            eq(s.voucherReservations.referenceHash, digest(reference)),
-          ),
-        );
-      if (reservation?.state === "held")
-        await voucherDomain(tx, environment, clock).release(reference, reservation.voucherId);
+      if (
+        prior.coupon?.state === "paid" ||
+        ["paid", "unknown"].includes(prior.voucher?.state ?? "") ||
+        (prior.coupon?.state === "held" && prior.voucher?.state === "held")
+      )
+        unresolved();
+      if (prior.coupon?.state === "held")
+        await couponDomain(tx, environment, clock).release(reference);
+      if (
+        prior.voucher?.state === "held" &&
+        !(await voucherDomain(tx, environment, clock).release(reference, prior.voucher.voucherId))
+      )
+        unresolved();
     }
   }
   return {
@@ -63,6 +122,9 @@ export function checkoutLedger(db: Database, environment: "live" | "test", clock
           batch,
         );
         if (!reservation.reserved) return { ...reservation, voucher: undefined };
+        const prior = await discountReservations(tx, reference);
+        if (prior.coupon || prior.voucher)
+          throw new AdminError("This checkout reference already has a financial reservation.", 409);
         let voucher: VoucherMetadata | undefined;
         if (discount) {
           const code = normalizeVoucherCode(discount.code),

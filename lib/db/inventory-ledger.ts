@@ -150,21 +150,19 @@ export function inventoryDomain(db: Database, environment: InventoryScope, clock
         quota.green -= preorderGreen;
         quota.cream -= preorderCream;
         await saveBalances(tx, stock, quota);
-        await tx
-          .insert(s.purchaseAllocations)
-          .values({
-            environment,
-            reference,
-            payload: {
-              ...cart,
-              preorderGreen,
-              preorderCream,
-              status: "held",
-              createdAt: await now(tx),
-              preorderOnly,
-              batch,
-            },
-          });
+        await tx.insert(s.purchaseAllocations).values({
+          environment,
+          reference,
+          payload: {
+            ...cart,
+            preorderGreen,
+            preorderCream,
+            status: "held",
+            createdAt: await now(tx),
+            preorderOnly,
+            batch,
+          },
+        });
         return { reserved: true, preorderGreen, preorderCream };
       });
     },
@@ -300,17 +298,15 @@ export function inventoryDomain(db: Database, environment: InventoryScope, clock
           .update(s.inventoryBalances)
           .set({ green: stock.green, cream: stock.cream })
           .where(stockWhere);
-        await tx
-          .insert(s.legacyStockReservations)
-          .values({
-            environment,
-            reference,
-            state: "held",
-            green: cart.green,
-            cream: cart.cream,
-            sourceValue: `${cart.green}:${cart.cream}`,
-            dueAt: new Date(Date.parse(await now(tx)) + 3600000).toISOString(),
-          });
+        await tx.insert(s.legacyStockReservations).values({
+          environment,
+          reference,
+          state: "held",
+          green: cart.green,
+          cream: cart.cream,
+          sourceValue: `${cart.green}:${cart.cream}`,
+          dueAt: new Date(Date.parse(await now(tx)) + 3600000).toISOString(),
+        });
         return { reserved: true, stock: { green: stock.green, cream: stock.cream } };
       });
     },

@@ -1,6 +1,11 @@
 import type * as s from "../../lib/db/schema";
 import type { InventoryScope, PurchaseAllocation } from "../../lib/inventory/allocationTypes";
-import { LEGACY_PREORDER_BATCH, PREORDER_BATCH } from "../../lib/inventory/preorders";
+import {
+  LEGACY_PREORDER_BATCH,
+  PREORDER_BATCH,
+  PREVIOUS_PREORDER_BATCH,
+  REVIEWED_PREORDER_BATCHES,
+} from "../../lib/inventory/preorders";
 import { sha256, type Snapshot } from "./baseline";
 import { canonical } from "./review-custom-plan";
 export type InventoryImport = {
@@ -137,13 +142,13 @@ export function planInventory(
         } else throw Error("unknown-inventory-source");
       } else if (/^capacity:(.+)$/.test(suffix)) {
         const batch = suffix.slice("capacity:".length);
-        if (![PREORDER_BATCH, LEGACY_PREORDER_BATCH].includes(batch))
+        if (!(REVIEWED_PREORDER_BATCHES as readonly string[]).includes(batch))
           throw Error("unreviewed-preorder-batch");
         group.batches.push({ environment, batch, ...balance(row), received: null });
       } else if (/^received:(.+)$/.test(suffix)) {
         const batch = suffix.slice("received:".length);
         if (
-          ![PREORDER_BATCH, LEGACY_PREORDER_BATCH].includes(batch) ||
+          !(REVIEWED_PREORDER_BATCHES as readonly string[]).includes(batch) ||
           row.type !== "string" ||
           row.logical === null
         )
@@ -162,7 +167,8 @@ export function planInventory(
             (v.preorderCream !== undefined && !int(v.preorderCream, v.cream)) ||
             !["held", "paid", "released", "expired"].includes(v.status) ||
             !date(v.createdAt) ||
-            (v.batch !== undefined && ![PREORDER_BATCH, LEGACY_PREORDER_BATCH].includes(v.batch)) ||
+            (v.batch !== undefined &&
+              !(REVIEWED_PREORDER_BATCHES as readonly string[]).includes(v.batch)) ||
             (v.preorderOnly !== undefined && typeof v.preorderOnly !== "boolean") ||
             (v.originalPreorderGreen !== undefined && !int(v.originalPreorderGreen, v.green)) ||
             (v.originalPreorderCream !== undefined && !int(v.originalPreorderCream, v.cream)) ||
@@ -182,9 +188,8 @@ export function planInventory(
   for (const group of groups.values()) {
     if (
       group.balances.length !== 1 ||
-      ![PREORDER_BATCH, LEGACY_PREORDER_BATCH].every((batch) =>
-        group.batches.some((row) => row.batch === batch),
-      )
+      !group.batches.some((row) => row.batch === LEGACY_PREORDER_BATCH) ||
+      !group.batches.some((row) => [PREORDER_BATCH, PREVIOUS_PREORDER_BATCH].includes(row.batch))
     )
       plan.rejected.push({
         source: group.environment,

@@ -1,15 +1,16 @@
 # Storage migration status
 
-Last production verification: **30 November 2026, 06:33 UTC**.
+Last production verification: **30 November 2026, 06:44 UTC**.
 
 ## Source recovery complete — 30 November
 
-Production `dpl_F4c2MLqMvniVUuBUsMNPvgQU7F8Z`, source `b14dcbd`, restores the
+Production `dpl_CB9sL9v5bcHWAfH4jvGqY9KU7tGU`, Git source `e357508`, restores the
 guarded SQL adapters and preserves the **R550 / 15 December** storefront.
 All original store selectors remain SQL and all 13 recovery pauses are false.
 Review-request and cart enablement flags retain their exact original values;
 review requests remain disabled. Live normal-login/privacy, checkout and
-storefront checks passed at **06:33 UTC**.
+storefront checks passed at **06:33 UTC**, then again on the published Git
+deployment at **06:44 UTC**.
 
 An intervening Git deployment of `fa42e44` at **29 November 21:03 UTC** omitted
 the locally retained migration commits. That source could write old Redis paths
@@ -45,7 +46,8 @@ was not included or deployed.
   messages, payments, refunds, rewards or other provider actions were replayed.
 
 The owner approved publishing the reconciled migration/December history to
-`origin/main` to prevent another stale Git deployment. Never deploy a branch
+`origin/main`; the fast-forward push and its automatic Git production deployment
+completed and passed live acceptance. Never deploy a branch
 missing these migration adapters merely because SQL flags are configured.
 The merged recovery source passes **1,174 tests, 32 skipped**, lint and a
 credential-free production build/TypeScript, including current December pricing,
@@ -53,6 +55,33 @@ historical payment snapshots and stock mutation pause checks.
 Inventory/preorders remain Redis-owned; the new live December capacity is
 **150 green / 100 cream** and must not be reset. Inventory migration `0016`
 remains an unapplied, undeployed draft in the original workspace.
+
+## Inactive inventory candidate
+
+The draft has been merged with the verified December recovery source; it remains
+unselected and must not be pushed/deployed as finished work. A disposable
+PostgreSQL rehearsal exactly imported/reimported **280 allocations across three
+namespaces, seven batches, one legacy stock-commit guard and one historical
+correction marker**. All **200 paid allocations** remained idempotent without
+changing balances. A synthetic December reserve/release transaction was rolled
+back and exact verification still passed; zero source writes/providers.
+
+Shared SQL stock/coupon/voucher transactions now cover reserve, commit and
+release, including missing/mismatched discount metadata and unresolved imported
+voucher pointers. Receipt, reallocation and expiry retain original promises;
+only verified failed/abandoned payments can expire a due hold. Actual Neon
+concurrency, final clean committed build, inactive import and a separately gated
+inventory cutover remain outstanding.
+
+At **16:57 UTC**, a fresh encrypted read-only inventory capture/rehearsal
+preserved **281 allocations**, including **201 paid** allocations, and current
+December remaining capacity **146 green / 100 cream**. The original 150-green
+opening capacity must not overwrite the four units now allocated. Import,
+reimport, exact verification, paid idempotency and a rolled-back synthetic
+reserve/release all passed without source writes or provider actions.
+Missing December capacity in older test/local namespaces fails closed for new
+December checkout without seeding a row; historical November operations remain
+available against their original batch and ownership.
 
 **Cart/voucher cutover complete:** source `772acc2`, deployment
 `dpl_JDzAxWG9qjk7REYCyffrkh6d7FLJ`. All 206 source records match: 24 campaigns,

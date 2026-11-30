@@ -12,6 +12,7 @@ import {
   PREORDER_ARRIVAL,
   PREORDER_TIMING,
   parsePreorder,
+  REVIEWED_PREORDER_BATCHES,
   type Availability,
   type PreorderDetails,
 } from "./preorders";
@@ -498,7 +499,7 @@ export async function resolvePurchasePreorder(
   if (original?.batch === PREORDER_BATCH && !forFulfilment) return original;
   if (
     !original ||
-    ![PREORDER_BATCH, LEGACY_PREORDER_BATCH].includes(original.batch) ||
+    !(REVIEWED_PREORDER_BATCHES as readonly string[]).includes(original.batch) ||
     !reference.startsWith("smeltp-")
   )
     return original;

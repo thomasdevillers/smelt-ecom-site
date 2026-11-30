@@ -6,6 +6,8 @@ drained reconciliation and live acceptance completed at **06:33 UTC** with all
 original pauses false and the December offer/capacity preserved. See the
 [current recovery record](../../migration-status.md#source-recovery-complete--30-november).
 The isolated inventory draft was not deployed or applied.
+The approved recovery was published to `origin/main` as `e357508`; its normal
+Git production deployment passed live acceptance at **06:44 UTC**.
 
 Status — **28 November 2026, 20:32 UTC:** coupons are **live on Neon**.
 Inventory and preorders still use Redis. Cart/vouchers completed on 29 November
@@ -151,3 +153,31 @@ Production cart campaigns and vouchers **use Neon**. The coupled
 
 Inventory/preorders and the final shared stock/discount transaction remain
 outstanding; no Redis retirement or provider-file cleanup is authorised.
+
+## Inventory draft — 30 November, not selected
+
+The combined December/recovery candidate preserves all three stock namespaces.
+The original local-preorder-test hold remains isolated with no live/test payment
+ownership or automatic expiry. Reviewed batch identities now include October,
+November and December; a missing capacity row is never seeded from defaults.
+
+The fresh capture has **16 keys**, **280 allocations**, **three available-stock
+rows**, **seven batches**, **one legacy stock-commit guard** and **one correction
+marker**, with zero quarantines. Live available stock remains **zero**;
+December capacity remains **150 green / 100 cream**, not a recomputed balance.
+The marker and seven old stock-only allocation shapes are retained without
+replaying the correction or inventing missing preorder fields.
+
+Disposable PostgreSQL import/reimport/exact verification passes. All 200 paid
+allocations stay idempotent with balances unchanged. A new synthetic December
+reserve/release is rolled back and exact source verification still passes.
+Plan: `803b74bfde4ecae3adaccc245309d5a7e52b77cf44a64e01df18551217354279`.
+
+Runtime SQL routing includes availability, allocation/fulfilment reads, email
+audit reads, batch receipt, legacy stock operations and verified expiry.
+Shared stock/coupon/voucher transactions roll back partial financial changes;
+missing/mismatched metadata and unknown voucher outcomes cannot silently release
+or spend only half an allocation. Mutations fail closed under inventory/order
+pauses; previews cannot select production inventory SQL. Tests, clean committed
+build, actual Neon validation/import and gated cutover must finish before
+`INVENTORY_STORE=postgres` is selected. Migration `0016` remains unapplied.

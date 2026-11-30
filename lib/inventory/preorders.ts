@@ -5,6 +5,12 @@ import type { CartState } from "../cartReducer";
 // Stable storage identity: do not rename when the estimated arrival changes.
 export const PREORDER_BATCH = "2026-12-15";
 export const LEGACY_PREORDER_BATCH = "2026-10-22";
+export const PREVIOUS_PREORDER_BATCH = "2026-11-30";
+export const REVIEWED_PREORDER_BATCHES = [
+  LEGACY_PREORDER_BATCH,
+  PREVIOUS_PREORDER_BATCH,
+  PREORDER_BATCH,
+] as const;
 export const PREORDER_ARRIVAL = PREORDER_DATE_LABEL;
 export const PREORDER_TIMING = PREORDER_COPY;
 // Keep the legacy date field for stored orders; new orders explicitly record dispatch timing.

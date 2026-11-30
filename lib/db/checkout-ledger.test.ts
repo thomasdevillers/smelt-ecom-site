@@ -32,17 +32,15 @@ beforeEach(async () => {
   await client.exec("truncate environments cascade");
   await db.insert(s.environments).values({ id: "test", paymentMode: "test" });
   await db.insert(s.inventoryBalances).values({ environment: "test", green: 1, cream: 0 });
-  await db
-    .insert(s.preorderBatches)
-    .values(
-      [PREORDER_BATCH, LEGACY_PREORDER_BATCH].map((batch) => ({
-        environment: "test",
-        batch,
-        green: 2,
-        cream: 2,
-        received: null,
-      })),
-    );
+  await db.insert(s.preorderBatches).values(
+    [PREORDER_BATCH, LEGACY_PREORDER_BATCH].map((batch) => ({
+      environment: "test",
+      batch,
+      green: 2,
+      cream: 2,
+      received: null,
+    })),
+  );
   await coupons.create({
     code: "SYNTHETIC",
     amount: 50,
@@ -87,6 +85,50 @@ it("rolls back a stock paid transition when its discount metadata does not recon
   expect((await inventory.allocation("smeltp-wrong"))!.status).toBe("held");
   expect(await coupons.find(digest("SYNTHETIC"))).toMatchObject({ held: 1, redeemed: 0 });
 });
+it("does not commit stock while silently leaving an existing discount hold unresolved", async () => {
+  await reserve("smeltp-missing-metadata");
+  expect(await ledger.commit("smeltp-missing-metadata", cart, undefined, true)).toBe(false);
+  expect((await inventory.allocation("smeltp-missing-metadata"))!.status).toBe("held");
+  expect(await coupons.find(digest("SYNTHETIC"))).toMatchObject({ held: 1, redeemed: 0 });
+});
+it("rolls back stock release if supplied discount identity or amount is wrong", async () => {
+  const reserved = await reserve("smeltp-wrong-release");
+  await expect(
+    ledger.release("smeltp-wrong-release", { ...reserved.voucher, amount: 51 }),
+  ).rejects.toThrow("reconciliation");
+  expect((await inventory.allocation("smeltp-wrong-release"))!.status).toBe("held");
+  expect((await inventory.balances()).stock.green).toBe(0);
+  expect(await coupons.find(digest("SYNTHETIC"))).toMatchObject({ held: 1, redeemed: 0 });
+});
+it("retains a stock hold if its imported voucher outcome is unknown rather than inferring release", async () => {
+  const reference = "smeltp-unknown";
+  await ledger.reserve(cart, reference, false, none, undefined, () => true);
+  await db
+    .insert(s.voucherReservations)
+    .values({
+      environment: "test",
+      referenceHash: digest(reference),
+      voucherId: digest("synthetic-missing-voucher"),
+      state: "unknown",
+      sourceValue: digest("synthetic-missing-voucher"),
+    });
+  await expect(ledger.release(reference)).rejects.toThrow("reconciliation");
+  expect((await inventory.allocation(reference))!.status).toBe("held");
+  expect((await inventory.balances()).stock.green).toBe(0);
+});
+it("refuses a checkout reference already used by the other financial ledger", async () => {
+  await db
+    .insert(s.voucherReservations)
+    .values({
+      environment: "test",
+      referenceHash: digest("smeltp-reused"),
+      voucherId: digest("synthetic-old-voucher"),
+      state: "released",
+    });
+  await expect(reserve("smeltp-reused")).rejects.toThrow("already");
+  expect(await inventory.allocation("smeltp-reused")).toBeNull();
+  expect((await inventory.balances()).stock.green).toBe(1);
+});
 it("does not spend a coupon when an expired allocation cannot reacquire its original stock", async () => {
   const reserved = await reserve("smeltp-late");
   await inventory.release("smeltp-late", "expired", new Date(ms).toISOString());
@@ -113,15 +155,13 @@ it("rolls back stock release when discount release fails instead of stranding ha
 });
 it("commits and releases a single-use voucher in the same stock transaction", async () => {
   const voucher = createAbandonedCartVoucher(email, "synthetic-campaign", new Date(ms));
-  await db
-    .insert(s.voucherBodies)
-    .values({
-      environment: "test",
-      id: voucher.id,
-      amountMinor: 5000,
-      payload: voucher.record,
-      physicalExpiresAt: voucher.expiresAt,
-    });
+  await db.insert(s.voucherBodies).values({
+    environment: "test",
+    id: voucher.id,
+    amountMinor: 5000,
+    payload: voucher.record,
+    physicalExpiresAt: voucher.expiresAt,
+  });
   const reserved = await reserve("smeltp-voucher", voucher.code);
   expect(await ledger.commit("smeltp-voucher", cart, reserved.voucher, true)).toBe(true);
   expect(await ledger.commit("smeltp-voucher", cart, reserved.voucher, true)).toBe(true);
