@@ -2,8 +2,11 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
 
-const mocks = vi.hoisted(() => ({ persist: vi.fn(), legacy: vi.fn() }));
-vi.mock("@/lib/payments/paystackEventWorker", () => ({ persistPaystackEvent: mocks.persist }));
+const mocks = vi.hoisted(() => ({ persist: vi.fn(), schedule: vi.fn(), legacy: vi.fn() }));
+vi.mock("@/lib/payments/paystackEventWorker", () => ({
+  persistPaystackEvent: mocks.persist,
+  schedulePaystackEvents: mocks.schedule,
+}));
 vi.mock("@/lib/payments/paystackLegacyEvent", () => ({ handleLegacyPaystackEvent: mocks.legacy }));
 const secret = "sk_test_synthetic",
   raw = JSON.stringify({
@@ -31,21 +34,24 @@ afterEach(() => {
 });
 
 describe("Paystack webhook acknowledgement boundary", () => {
-  it("persists authenticated raw bytes before acknowledging, without inline effects", async () => {
+  it("persists authenticated raw bytes before acknowledging, deferring effects to the worker", async () => {
     let persisted = false;
     mocks.persist.mockImplementation(async () => {
       await Promise.resolve();
       persisted = true;
     });
+    mocks.schedule.mockImplementation(() => expect(persisted).toBe(true));
     const response = await POST(request());
     expect(response.status).toBe(200);
     expect(persisted).toBe(true);
     expect(mocks.persist).toHaveBeenCalledWith("test", raw);
+    expect(mocks.schedule).toHaveBeenCalledOnce();
     expect(mocks.legacy).not.toHaveBeenCalled();
   });
   it("returns retryable failure when durable persistence fails, never falling back", async () => {
     mocks.persist.mockRejectedValue(new Error("database unavailable"));
     expect((await POST(request())).status).toBe(503);
+    expect(mocks.schedule).not.toHaveBeenCalled();
     expect(mocks.legacy).not.toHaveBeenCalled();
   });
   it("rejects invalid signatures before JSON parsing or writes", async () => {

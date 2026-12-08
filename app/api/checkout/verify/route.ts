@@ -13,6 +13,7 @@ import { commitInventory } from "@/lib/inventory/inventory";
 import { commitVoucher, parseVoucherMetadata } from "@/lib/vouchers";
 import { getDeliveryAddress } from "@/lib/deliveryMap";
 import { paystackEventConfig } from "@/lib/payments/paystackEventConfig";
+import { schedulePaystackEvents } from "@/lib/payments/paystackEventWorker";
 
 async function commitReservedStock(
   reservation: unknown,
@@ -48,6 +49,8 @@ export async function POST(request: Request) {
     if (verified.status !== "success") {
       return Response.json({ error: "Payment not completed." }, { status: 400 });
     }
+    // verifyTransaction durably queued the payment; process it after responding.
+    if (paystackEventConfig().store === "postgres") schedulePaystackEvents();
 
     // `metadata` is whatever the browser handed Paystack when it opened the
     // inline widget — treat it as untrusted input, same as `body`.
@@ -177,6 +180,7 @@ export async function GET(request: Request) {
     if (verified.status !== "success") {
       return Response.json({ error: "Payment not completed." }, { status: 400 });
     }
+    if (paystackEventConfig().store === "postgres") schedulePaystackEvents();
 
     const meta = verified.metadata as {
       items?: OrderItem[];

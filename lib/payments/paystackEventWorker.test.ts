@@ -9,11 +9,18 @@ import {
   persistPaystackEvent,
   reconcileKnownPaystackOrders,
   runPaystackEvents,
+  schedulePaystackEvents,
 } from "./paystackEventWorker";
 import { GET as eventsCron } from "../../app/api/cron/paystack-events/route";
 import { GET as reconcileCron } from "../../app/api/cron/paystack-reconcile/route";
 
-const mocks = vi.hoisted(() => ({ database: vi.fn(), process: vi.fn(), handle: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  database: vi.fn(),
+  process: vi.fn(),
+  handle: vi.fn(),
+  after: vi.fn(),
+}));
+vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("../db/client", () => ({
   postgresStore: () => {
     mocks.database();
@@ -97,6 +104,27 @@ describe("Paystack worker activation and known-order reconciliation", () => {
       "test",
       expect.objectContaining({ db, handle: mocks.handle }),
     );
+  });
+  it("schedules post-response processing that honours pauses and leaves failures to the cron", async () => {
+    schedulePaystackEvents();
+    expect(mocks.process).not.toHaveBeenCalled();
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.process).toHaveBeenCalledOnce();
+
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mocks.process.mockRejectedValue(new Error("database unavailable"));
+      schedulePaystackEvents();
+      await expect(mocks.after.mock.calls[1][0]()).resolves.toBeUndefined();
+      expect(consoleSpy).toHaveBeenCalledOnce();
+    } finally {
+      consoleSpy.mockRestore();
+    }
+
+    vi.stubEnv("PAYSTACK_EVENT_PAUSED", "true");
+    schedulePaystackEvents();
+    await mocks.after.mock.calls[2][0]();
+    expect(mocks.process).toHaveBeenCalledTimes(2);
   });
   it("reconciles a known stub without financial/email actions and rotates its next check", async () => {
     await db.insert(schema.environments).values([

@@ -12,19 +12,24 @@ The admin credential must be at least 16 characters. If an existing deployment u
 
 | Job | Cadence | Purpose |
 | --- | --- | --- |
-| `paystack-events` | Every minute | Durable event worker; no-op in legacy mode |
-| `paystack-discovery` | Every 10 minutes | Provider discovery; no-op in legacy mode |
-| `paystack-reconcile` | Hourly, minute 7 | Payment reconciliation; no-op in legacy mode |
+| `restock-confirmations` | Every minute | Restock confirmation outbox |
+| `order-notifications` | Every minute | Order-confirmation outbox |
+| `conversation-cleanup` | Daily 03:45 UTC | Saved-conversation retention |
+| `paystack-events` | Minutes 0 and 30 | Backstop for the durable event worker (normally run straight after webhook/callback ingestion); no-op in legacy mode |
+| `paystack-discovery` | Minutes 0 and 30 | Provider discovery; no-op in legacy mode |
+| `paystack-reconcile` | Hourly, minute 0 | Payment reconciliation; no-op in legacy mode |
 | `inventory` | Every 5 minutes | Reservation maintenance |
 | `checkout-followups` | Every 5 minutes | Checkout follow-up processing |
 | `cart-emails` | Every 10 minutes | Eligible cart-email sequence |
 | `review-requests` | Daily 08:00 UTC | Review invitations |
 | `email-audit` | Daily 06:00 UTC | Missing confirmation audit |
-| `review-rewards` | Hourly, minute 17 | Review rewards |
-| `review-rankings` | Every 10 minutes | Background ranking |
-| `review-cleanup` | Daily 03:35 UTC | Review cleanup |
+| `review-rewards` | Hourly, minute 0 | Review rewards |
+| `review-rankings` | Minutes 0 and 30 | Background ranking |
+| `review-cleanup` | Daily 03:30 UTC | Review cleanup |
 
 Check the configured Vercel plan supports these frequencies. Feature switches still control whether eligible work runs.
+
+Neon scales to zero after 5 idle minutes, so any job that queries Neon more often than about every 10 minutes keeps compute on permanently (≈$30/month in December 2026 when `paystack-events` ran every minute). The payment worker now runs straight after webhook/callback ingestion, so its cron is only a backstop, and the payment/review jobs share minutes 0 and 30. With every store on Neon, `restock-confirmations`, `order-notifications`, `inventory`, `checkout-followups` and `cart-emails` also query Neon and still prevent scale-to-zero; move them to the same minutes (processing urgent outboxes inline, like the payment worker) to let compute sleep.
 
 ## Common operations
 

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { paystackEventConfig, paystackEnvironment } from "./paystackEventConfig";
 import { paystackInbox, type PaymentMode } from "../db/paystack-events";
@@ -57,6 +58,20 @@ export async function runPaystackEvents() {
     verify,
     handle: handleLegacyPaystackEvent,
     adjustment: async (kind, id) => (await readPaystack(`/${kind}/${id}`)).data,
+  });
+}
+/** Process just-ingested events once the response has been sent, so confirmations
+ * don't wait for the backstop cron. Claims are leased with SKIP LOCKED and effects
+ * are SQL-guarded, so overlapping with the cron is safe; anything left unfinished
+ * is retried by the cron. The cron is deliberately infrequent so Neon can scale
+ * to zero between payments. */
+export function schedulePaystackEvents() {
+  after(async () => {
+    try {
+      await runPaystackEvents();
+    } catch {
+      console.error("Inline Paystack event processing failed; the scheduled worker will retry.");
+    }
   });
 }
 export async function discoverPaystackOrders() {

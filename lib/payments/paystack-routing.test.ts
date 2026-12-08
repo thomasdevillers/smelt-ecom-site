@@ -3,6 +3,7 @@ import { POST, GET } from "../../app/api/checkout/verify/route";
 
 const mocks = vi.hoisted(() => ({
   queue: vi.fn(),
+  schedule: vi.fn(),
   inventory: vi.fn(),
   voucher: vi.fn(),
   notify: vi.fn(),
@@ -10,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   fetch: vi.fn(),
 }));
-vi.mock("./paystackEventWorker", () => ({ persistVerifiedPayment: mocks.queue }));
+vi.mock("./paystackEventWorker", () => ({
+  persistVerifiedPayment: mocks.queue,
+  schedulePaystackEvents: mocks.schedule,
+}));
 vi.mock("../inventory/inventory", () => ({ commitInventory: mocks.inventory }));
 vi.mock("../vouchers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../vouchers")>()),
@@ -59,6 +63,7 @@ describe("shared callback/payment worker ownership", () => {
     expect(post.status).toBe(200);
     expect(get.status).toBe(200);
     expect(mocks.queue).toHaveBeenCalledTimes(2);
+    expect(mocks.schedule).toHaveBeenCalledTimes(2);
     expect(mocks.inventory).not.toHaveBeenCalled();
     expect(mocks.voucher).not.toHaveBeenCalled();
     expect(mocks.after).not.toHaveBeenCalled();
@@ -80,6 +85,7 @@ describe("shared callback/payment worker ownership", () => {
     } finally {
       consoleSpy.mockRestore();
     }
+    expect(mocks.schedule).not.toHaveBeenCalled();
     expect(mocks.inventory).not.toHaveBeenCalled();
   });
   it("continues accepting verified callback records during a worker pause", async () => {

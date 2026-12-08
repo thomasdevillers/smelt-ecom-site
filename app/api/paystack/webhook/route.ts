@@ -28,9 +28,12 @@ export async function POST(request: Request) {
       const environment = paystackEnvironment(secret);
       if (event.data?.domain !== undefined && event.data.domain !== environment)
         return new Response("invalid payment mode", { status: 400 });
-      const { persistPaystackEvent } = await import("@/lib/payments/paystackEventWorker");
+      const { persistPaystackEvent, schedulePaystackEvents } =
+        await import("@/lib/payments/paystackEventWorker");
       await persistPaystackEvent(environment, raw);
+      // Effects run only after the acknowledgement is sent; the worker honours pauses.
       // A processing pause never prevents durable ingestion of in-flight payments.
+      schedulePaystackEvents();
       return new Response("ok", { status: 200 });
     }
   } catch {

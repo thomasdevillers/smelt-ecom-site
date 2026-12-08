@@ -3,16 +3,16 @@
     { "path": "/api/cron/restock-confirmations", "schedule": "* * * * *" },
     { "path": "/api/cron/order-notifications", "schedule": "* * * * *" },
     { "path": "/api/cron/conversation-cleanup", "schedule": "45 3 * * *" },
-    { "path": "/api/cron/paystack-events", "schedule": "* * * * *" },
-    { "path": "/api/cron/paystack-discovery", "schedule": "*/10 * * * *" },
-    { "path": "/api/cron/paystack-reconcile", "schedule": "7 * * * *" },
+    { "path": "/api/cron/paystack-events", "schedule": "0,30 * * * *" },
+    { "path": "/api/cron/paystack-discovery", "schedule": "0,30 * * * *" },
+    { "path": "/api/cron/paystack-reconcile", "schedule": "0 * * * *" },
     { "path": "/api/cron/inventory", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/checkout-followups", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/cart-emails", "schedule": "*/10 * * * *" },
     { "path": "/api/cron/review-requests", "schedule": "0 8 * * *" },
     { "path": "/api/cron/email-audit", "schedule": "0 6 * * *" },
-    { "path": "/api/cron/review-rewards", "schedule": "17 * * * *" },
-    { "path": "/api/cron/review-rankings", "schedule": "*/10 * * * *" },
-    { "path": "/api/cron/review-cleanup", "schedule": "35 3 * * *" }
+    { "path": "/api/cron/review-rewards", "schedule": "0 * * * *" },
+    { "path": "/api/cron/review-rankings", "schedule": "0,30 * * * *" },
+    { "path": "/api/cron/review-cleanup", "schedule": "30 3 * * *" }
   ]
 }
