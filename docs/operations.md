@@ -12,15 +12,15 @@ The admin credential must be at least 16 characters. If an existing deployment u
 
 | Job | Cadence | Purpose |
 | --- | --- | --- |
-| `restock-confirmations` | Every minute | Restock confirmation outbox |
-| `order-notifications` | Every minute | Order-confirmation outbox |
-| `conversation-cleanup` | Daily 03:45 UTC | Saved-conversation retention |
+| `restock-confirmations` | Minutes 0 and 30 | Retry backstop for the restock confirmation outbox (signups send inline) |
+| `order-notifications` | Minutes 2 and 32 | Retry backstop for the order-confirmation outbox (normally sent straight after payment processing); offset so it delivers emails queued by the `paystack-events` backstop while Neon is still awake |
+| `conversation-cleanup` | Daily 03:30 UTC | Saved-conversation retention |
 | `paystack-events` | Minutes 0 and 30 | Backstop for the durable event worker (normally run straight after webhook/callback ingestion); no-op in legacy mode |
 | `paystack-discovery` | Minutes 0 and 30 | Provider discovery; no-op in legacy mode |
 | `paystack-reconcile` | Hourly, minute 0 | Payment reconciliation; no-op in legacy mode |
-| `inventory` | Every 5 minutes | Reservation maintenance |
-| `checkout-followups` | Every 5 minutes | Checkout follow-up processing |
-| `cart-emails` | Every 10 minutes | Eligible cart-email sequence |
+| `inventory` | Minutes 0 and 30 | Reservation maintenance; expired 60-minute holds are released within 30 minutes of expiry |
+| `checkout-followups` | Minutes 0 and 30 | Checkout follow-up processing (owner notice 30–60 minutes after inactivity) |
+| `cart-emails` | Minutes 0 and 30 | Eligible cart-email sequence |
 | `review-requests` | Daily 08:00 UTC | Review invitations |
 | `email-audit` | Daily 06:00 UTC | Missing confirmation audit |
 | `review-rewards` | Hourly, minute 0 | Review rewards |
@@ -29,7 +29,7 @@ The admin credential must be at least 16 characters. If an existing deployment u
 
 Check the configured Vercel plan supports these frequencies. Feature switches still control whether eligible work runs.
 
-Neon scales to zero after 5 idle minutes, so any job that queries Neon more often than about every 10 minutes keeps compute on permanently (≈$30/month in December 2026 when `paystack-events` ran every minute). The payment worker now runs straight after webhook/callback ingestion, so its cron is only a backstop, and the payment/review jobs share minutes 0 and 30. With every store on Neon, `restock-confirmations`, `order-notifications`, `inventory`, `checkout-followups` and `cart-emails` also query Neon and still prevent scale-to-zero; move them to the same minutes (processing urgent outboxes inline, like the payment worker) to let compute sleep.
+Every store is on Neon, so every job except the Redis-only ones queries it. Neon scales to zero after 5 idle minutes, so any Neon job running more often than about every 10 minutes keeps compute on permanently (≈$30/month in December 2026, when several jobs ran every 1–10 minutes). Jobs therefore share one wake-up at minutes 0 and 30 (order notifications follow at 2 and 32, inside the same idle window). Customer-facing latency comes from inline work instead: the webhook and checkout callback run the payment worker and then the order-notification outbox straight after responding, and restock signups send their confirmation directly. Keep new Neon jobs on these minutes, and process anything urgent inline rather than adding a frequent cron.
 
 ## Common operations
 

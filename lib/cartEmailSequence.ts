@@ -27,8 +27,8 @@ const CAMPAIGN_TTL = 30 * 24 * 60 * 60;
 const RECOVERY_TTL = 10 * 24 * 60 * 60;
 const UNSUBSCRIBE_TTL = 2 * 365 * 24 * 60 * 60;
 const RETRY_DELAY = 5 * 60 * 1000;
-// Delays before each retry of a send Resend rejected with a transient error (cron runs every 10 minutes,
-// so 5 minutes means "next run"). After the last retry fails the campaign is handed off as manual.
+// Delays before each retry of a send Resend rejected with a transient error (the cron runs at minutes
+// 0 and 30, so 5 minutes means "next run"). After the last retry fails the campaign is handed off as manual.
 const SEND_RETRY_DELAYS = [5 * 60 * 1000, 30 * 60 * 1000, HOUR, 3 * HOUR, 6 * HOUR] as const;
 const RETRYABLE_SEND_ERRORS = new Set([
   "rate_limit_exceeded",

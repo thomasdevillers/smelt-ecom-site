@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   process: vi.fn(),
   handle: vi.fn(),
   after: vi.fn(),
+  notify: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("../db/client", () => ({
@@ -29,6 +30,7 @@ vi.mock("../db/client", () => ({
 }));
 vi.mock("./paystackEventProcessing", () => ({ processPaystackEvents: mocks.process }));
 vi.mock("./paystackLegacyEvent", () => ({ handleLegacyPaystackEvent: mocks.handle }));
+vi.mock("../orderNotificationJobs", () => ({ runOrderNotificationJobs: mocks.notify }));
 const pg = new PGlite({ extensions: { pg_trgm } }),
   db = drizzle(pg, { schema });
 const fetcher = vi.fn<typeof fetch>();
@@ -106,17 +108,23 @@ describe("Paystack worker activation and known-order reconciliation", () => {
     );
   });
   it("schedules post-response processing that honours pauses and leaves failures to the cron", async () => {
+    const order: string[] = [];
+    mocks.process.mockImplementation(async () => order.push("events"));
+    mocks.notify.mockImplementation(async () => order.push("notifications"));
     schedulePaystackEvents();
     expect(mocks.process).not.toHaveBeenCalled();
     await mocks.after.mock.calls[0][0]();
-    expect(mocks.process).toHaveBeenCalledOnce();
+    expect(order).toEqual(["events", "notifications"]);
 
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
+      // A failed event pass still delivers notifications queued before it failed.
       mocks.process.mockRejectedValue(new Error("database unavailable"));
+      mocks.notify.mockRejectedValue(new Error("provider unavailable"));
       schedulePaystackEvents();
       await expect(mocks.after.mock.calls[1][0]()).resolves.toBeUndefined();
-      expect(consoleSpy).toHaveBeenCalledOnce();
+      expect(mocks.notify).toHaveBeenCalledTimes(2);
+      expect(consoleSpy).toHaveBeenCalledTimes(2);
     } finally {
       consoleSpy.mockRestore();
     }

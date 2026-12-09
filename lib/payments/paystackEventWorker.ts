@@ -7,6 +7,7 @@ import { processPaystackEvents } from "./paystackEventProcessing";
 import { handleLegacyPaystackEvent } from "./paystackLegacyEvent";
 import { orders } from "../db/schema";
 import { ordersPaused } from "../orderPersistence";
+import { runOrderNotificationJobs } from "../orderNotificationJobs";
 import { readPaystack } from "./paystackProvider";
 import { discoverPaystack } from "./paystackDiscovery";
 
@@ -60,17 +61,22 @@ export async function runPaystackEvents() {
     adjustment: async (kind, id) => (await readPaystack(`/${kind}/${id}`)).data,
   });
 }
-/** Process just-ingested events once the response has been sent, so confirmations
- * don't wait for the backstop cron. Claims are leased with SKIP LOCKED and effects
- * are SQL-guarded, so overlapping with the cron is safe; anything left unfinished
- * is retried by the cron. The cron is deliberately infrequent so Neon can scale
- * to zero between payments. */
+/** Process just-ingested events once the response has been sent, then deliver the
+ * order emails they queued, so confirmations don't wait for the backstop crons.
+ * Both outboxes claim with SKIP LOCKED leases and guard external effects in SQL,
+ * so overlapping with the crons is safe; anything left unfinished is retried by
+ * them. The crons are deliberately infrequent so Neon can scale to zero. */
 export function schedulePaystackEvents() {
   after(async () => {
     try {
       await runPaystackEvents();
     } catch {
       console.error("Inline Paystack event processing failed; the scheduled worker will retry.");
+    }
+    try {
+      await runOrderNotificationJobs();
+    } catch {
+      console.error("Inline order notification delivery failed; the scheduled worker will retry.");
     }
   });
 }
