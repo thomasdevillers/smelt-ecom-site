@@ -14,14 +14,14 @@ afterEach(() => {
 });
 describe("December pre-order campaign", () => {
   it("counts down to the shipping day in SAST and stays at zero afterwards", () => {
-    expect(countdownParts(Date.parse("2026-12-13T20:57:13Z"))).toEqual([1, 1, 2, 47]);
-    expect(countdownParts(Date.parse("2026-12-14T22:00:00Z"))).toEqual([0, 0, 0, 0]);
-    expect(countdownParts(Date.parse("2026-12-16T10:00:00Z"))).toEqual([0, 0, 0, 0]);
+    expect(countdownParts(Date.parse("2026-12-13T20:57:13Z"))).toEqual([8, 1, 2, 47]);
+    expect(countdownParts(Date.parse("2026-12-21T22:00:00Z"))).toEqual([0, 0, 0, 0]);
+    expect(countdownParts(Date.parse("2026-12-23T10:00:00Z"))).toEqual([0, 0, 0, 0]);
   });
   it("preserves the live R550 December offer without advertising a nonexistent saving", () => {
     expect(PREORDER_MODE).toBe(true);
     expect(PREORDER_PRICE).toBe(550);
-    expect(PREORDER_DATE_LABEL).toBe("15 December 2026");
+    expect(PREORDER_DATE_LABEL).toBe("22 December 2026");
     expect(PREORDER_SAVING).toBe(0);
   });
   it("restores regular pricing only through the manual switch", async () => {

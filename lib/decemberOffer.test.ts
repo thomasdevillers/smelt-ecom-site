@@ -29,7 +29,7 @@ it("does not advertise the superseded R450 price or a nonexistent saving in new 
     voucher: { code: "SMELT-ABCDEFGHIJKL", amount: 50, expiresAt: "2026-12-07T00:00:00.000Z" },
   });
   expect(message.text).toContain("R550 per hat");
-  expect(message.text).toContain("15 December");
+  expect(message.text).toContain("22 December");
   expect(message.text).not.toContain("R450");
   expect(message.text).not.toContain("Save R100");
   expect(message.text).not.toContain("regular price R550");
