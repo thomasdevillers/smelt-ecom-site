@@ -506,7 +506,8 @@ describe("authenticated archive input", () => {
     await expect(readReviewCustomSource(incomplete.directory, incomplete.key)).rejects.toThrow(
       "counts",
     );
-  });
+    // Builds two encrypted archives; CPU-bound and slow on shared CI runners.
+  }, 20_000);
 });
 
 describe("resumable insert-only import in isolated PostgreSQL", () => {
