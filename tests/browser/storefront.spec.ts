@@ -120,7 +120,7 @@ test("checkout refuses payment when stock drops on a focus refresh", async ({ pa
   let stock = inventory;
   await page.route("**/api/inventory", (route) => route.fulfill({ json: stock }));
   await page.goto("/checkout");
-  const pay = page.getByRole("button", { name: /Pay R640 securely/ });
+  const pay = page.getByRole("button", { name: /^Pay (for pre-order )?R640 securely$/ });
   await expect(pay).toBeEnabled();
   stock = { ...inventory, green: 0 };
   await page.clock.fastForward(31_000);
