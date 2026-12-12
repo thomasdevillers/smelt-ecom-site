@@ -230,8 +230,9 @@ describe("SQL shipment ownership and durable receipts", () => {
       trackingNumber: "123456789",
     });
     expect(page.orders[0].history[0]).not.toHaveProperty("message");
-    expect((await domain.history(email)).find((receipt) => receipt.status === "pending"))
-      .toHaveProperty("message.text", "Original");
+    expect(
+      (await domain.history(email)).find((receipt) => receipt.status === "pending"),
+    ).toHaveProperty("message.text", "Original");
     expect(mocks.send).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });

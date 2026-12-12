@@ -69,17 +69,15 @@ export function voucherDomain(db: Database, environment: "live" | "test", clock?
           .update(s.voucherBodies)
           .set({ payload: { ...payload, heldBy: reference, heldAt: at } })
           .where(bodyWhere(id));
-        await tx
-          .insert(s.voucherReservations)
-          .values({
-            environment,
-            referenceHash: hash,
-            reference,
-            voucherId: id,
-            amountMinor: 5000,
-            state: "held",
-            reservedAt: at,
-          });
+        await tx.insert(s.voucherReservations).values({
+          environment,
+          referenceHash: hash,
+          reference,
+          voucherId: id,
+          amountMinor: 5000,
+          state: "held",
+          reservedAt: at,
+        });
         return { id, amount: 50 };
       });
     },

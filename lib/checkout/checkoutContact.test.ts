@@ -79,27 +79,46 @@ it("fences a paused voucher ledger before creating stock holds", async () => {
 it("fences paused inventory before allocating stock, reserving discounts or contacting Paystack", async () => {
   vi.stubEnv("INVENTORY_PAUSED", "true");
   expect((await POST(request({ phone: "0837875826" }))).status).toBe(503);
-  expect(reservePurchase).not.toHaveBeenCalled(); expect(reserveCheckoutLedgers).not.toHaveBeenCalled();
-  expect(limitCheckout).not.toHaveBeenCalled(); expect(initializeTransaction).not.toHaveBeenCalled();
+  expect(reservePurchase).not.toHaveBeenCalled();
+  expect(reserveCheckoutLedgers).not.toHaveBeenCalled();
+  expect(limitCheckout).not.toHaveBeenCalled();
+  expect(initializeTransaction).not.toHaveBeenCalled();
 });
 function selectSQLInventory() {
-  Object.entries({ INVENTORY_STORE: "postgres", ORDER_STORE: "postgres", PAYSTACK_EVENT_STORE: "postgres",
-    FOLLOWUP_STORE: "postgres", COUPON_STORE: "postgres", VOUCHER_STORE: "postgres", CART_EMAIL_STORE: "postgres",
-    PAYSTACK_SECRET_KEY: "sk_test_synthetic", VERCEL_ENV: "" }).forEach(([k, v]) => vi.stubEnv(k, v));
+  Object.entries({
+    INVENTORY_STORE: "postgres",
+    ORDER_STORE: "postgres",
+    PAYSTACK_EVENT_STORE: "postgres",
+    FOLLOWUP_STORE: "postgres",
+    COUPON_STORE: "postgres",
+    VOUCHER_STORE: "postgres",
+    CART_EMAIL_STORE: "postgres",
+    PAYSTACK_SECRET_KEY: "sk_test_synthetic",
+    VERCEL_ENV: "",
+  }).forEach(([k, v]) => vi.stubEnv(k, v));
 }
 it("reserves stock and discounts together before provider initialization in SQL mode", async () => {
   selectSQLInventory();
-  vi.mocked(reserveCheckoutLedgers).mockResolvedValue({ reserved: true, voucher: { id: "a".repeat(64), amount: 50 } });
-  expect((await POST(request({ phone: "0837875826" }, { voucherCode: "SMELT-SYNTHETIC000" }))).status).toBe(200);
+  vi.mocked(reserveCheckoutLedgers).mockResolvedValue({
+    reserved: true,
+    voucher: { id: "a".repeat(64), amount: 50 },
+  });
+  expect(
+    (await POST(request({ phone: "0837875826" }, { voucherCode: "SMELT-SYNTHETIC000" }))).status,
+  ).toBe(200);
   expect(reserveCheckoutLedgers).toHaveBeenCalledOnce();
-  expect(reservePurchase).not.toHaveBeenCalled(); expect(reserveVoucher).not.toHaveBeenCalled();
-  expect(vi.mocked(reserveCheckoutLedgers).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(initializeTransaction).mock.invocationCallOrder[0]);
+  expect(reservePurchase).not.toHaveBeenCalled();
+  expect(reserveVoucher).not.toHaveBeenCalled();
+  expect(vi.mocked(reserveCheckoutLedgers).mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(initializeTransaction).mock.invocationCallOrder[0],
+  );
 });
 it("does not initialize a payment after the shared stock/discount transaction rejects", async () => {
   selectSQLInventory();
   vi.mocked(reserveCheckoutLedgers).mockRejectedValue(new AppError("Synthetic rejection", 409));
   expect((await POST(request({ phone: "0837875826" }))).status).toBe(409);
-  expect(initializeTransaction).not.toHaveBeenCalled(); expect(reservePurchase).not.toHaveBeenCalled();
+  expect(initializeTransaction).not.toHaveBeenCalled();
+  expect(reservePurchase).not.toHaveBeenCalled();
 });
 it("rejects mixed cart/voucher authorities before reserving stock", async () => {
   vi.stubEnv("VOUCHER_STORE", "postgres");

@@ -135,15 +135,13 @@ export async function applyCartVoucherPlan(
       if (row.suppressions.length) await tx.insert(s.cartSuppressions).values(row.suppressions);
       if (row.receipts.length) await tx.insert(s.cartEmailReceipts).values(row.receipts);
       if (row.bindings.length) await tx.insert(s.cartReceiptBindings).values(row.bindings);
-      await tx
-        .insert(s.migrationImports)
-        .values({
-          id,
-          sourceHash: hash(row),
-          archiveChecksum: plan.archiveChecksum,
-          targetTable: "voucher_bodies",
-          importedAt: new Date().toISOString(),
-        });
+      await tx.insert(s.migrationImports).values({
+        id,
+        sourceHash: hash(row),
+        archiveChecksum: plan.archiveChecksum,
+        targetTable: "voucher_bodies",
+        importedAt: new Date().toISOString(),
+      });
       return "inserted" as const;
     });
     counts[result]++;

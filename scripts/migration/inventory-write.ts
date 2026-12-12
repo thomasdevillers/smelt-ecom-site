@@ -110,15 +110,13 @@ export async function applyInventoryPlan(
       if (row.allocations.length) await tx.insert(s.purchaseAllocations).values(row.allocations);
       if (row.legacy.length) await tx.insert(s.legacyStockReservations).values(row.legacy);
       if (row.markers.length) await tx.insert(s.inventorySourceMarkers).values(row.markers);
-      await tx
-        .insert(s.migrationImports)
-        .values({
-          id,
-          sourceHash: hash(row),
-          archiveChecksum: plan.archiveChecksum,
-          targetTable: "inventory_balances",
-          importedAt: new Date().toISOString(),
-        });
+      await tx.insert(s.migrationImports).values({
+        id,
+        sourceHash: hash(row),
+        archiveChecksum: plan.archiveChecksum,
+        targetTable: "inventory_balances",
+        importedAt: new Date().toISOString(),
+      });
       return "inserted" as const;
     });
     counts[result]++;

@@ -103,28 +103,24 @@ it("rolls back stock release if supplied discount identity or amount is wrong", 
 it("retains a stock hold if its imported voucher outcome is unknown rather than inferring release", async () => {
   const reference = "smeltp-unknown";
   await ledger.reserve(cart, reference, false, none, undefined, () => true);
-  await db
-    .insert(s.voucherReservations)
-    .values({
-      environment: "test",
-      referenceHash: digest(reference),
-      voucherId: digest("synthetic-missing-voucher"),
-      state: "unknown",
-      sourceValue: digest("synthetic-missing-voucher"),
-    });
+  await db.insert(s.voucherReservations).values({
+    environment: "test",
+    referenceHash: digest(reference),
+    voucherId: digest("synthetic-missing-voucher"),
+    state: "unknown",
+    sourceValue: digest("synthetic-missing-voucher"),
+  });
   await expect(ledger.release(reference)).rejects.toThrow("reconciliation");
   expect((await inventory.allocation(reference))!.status).toBe("held");
   expect((await inventory.balances()).stock.green).toBe(0);
 });
 it("refuses a checkout reference already used by the other financial ledger", async () => {
-  await db
-    .insert(s.voucherReservations)
-    .values({
-      environment: "test",
-      referenceHash: digest("smeltp-reused"),
-      voucherId: digest("synthetic-old-voucher"),
-      state: "released",
-    });
+  await db.insert(s.voucherReservations).values({
+    environment: "test",
+    referenceHash: digest("smeltp-reused"),
+    voucherId: digest("synthetic-old-voucher"),
+    state: "released",
+  });
   await expect(reserve("smeltp-reused")).rejects.toThrow("already");
   expect(await inventory.allocation("smeltp-reused")).toBeNull();
   expect((await inventory.balances()).stock.green).toBe(1);

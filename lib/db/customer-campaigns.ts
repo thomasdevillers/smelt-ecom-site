@@ -79,16 +79,14 @@ export function customerCampaignDomain(
           .from(s.customerCampaignAttempts)
           .where(attemptsWhere(day));
         if ((counter?.attempts ?? 0) >= 75) return -1;
-        await tx
-          .insert(s.customerCampaignReceipts)
-          .values({
-            environment,
-            campaign,
-            recipientHash: hash,
-            idempotencyKey: receipt.idempotencyKey,
-            payload: { ...receipt, message },
-            message,
-          });
+        await tx.insert(s.customerCampaignReceipts).values({
+          environment,
+          campaign,
+          recipientHash: hash,
+          idempotencyKey: receipt.idempotencyKey,
+          payload: { ...receipt, message },
+          message,
+        });
         await tx
           .insert(s.customerCampaignAttempts)
           .values({ environment, campaign, day, attempts: 1 })

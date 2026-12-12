@@ -41,9 +41,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 function selectSQLInventory() {
-  Object.entries({ INVENTORY_STORE: "postgres", ORDER_STORE: "postgres", PAYSTACK_EVENT_STORE: "postgres",
-    COUPON_STORE: "postgres", VOUCHER_STORE: "postgres", CART_EMAIL_STORE: "postgres",
-    PAYSTACK_SECRET_KEY: "sk_test_synthetic", VERCEL_ENV: "" }).forEach(([k, v]) => vi.stubEnv(k, v));
+  Object.entries({
+    INVENTORY_STORE: "postgres",
+    ORDER_STORE: "postgres",
+    PAYSTACK_EVENT_STORE: "postgres",
+    COUPON_STORE: "postgres",
+    VOUCHER_STORE: "postgres",
+    CART_EMAIL_STORE: "postgres",
+    PAYSTACK_SECRET_KEY: "sk_test_synthetic",
+    VERCEL_ENV: "",
+  }).forEach(([k, v]) => vi.stubEnv(k, v));
 }
 it("uses one atomic stock/discount commit before notifications when SQL inventory is selected", async () => {
   selectSQLInventory();
@@ -51,14 +58,24 @@ it("uses one atomic stock/discount commit before notifications when SQL inventor
   Object.assign(event.data, { reference: "smeltp-synthetic" });
   Object.assign(event.data.metadata, { inventoryReservation: "smeltp-synthetic" });
   expect((await handleLegacyPaystackEvent(event)).status).toBe(200);
-  expect(mocks.financial).toHaveBeenCalledWith("smeltp-synthetic", { green: 1, cream: 0 }, undefined, true);
-  expect(mocks.inventory).not.toHaveBeenCalled(); expect(mocks.voucher).not.toHaveBeenCalled();
-  expect(mocks.financial.mock.invocationCallOrder[0]).toBeLessThan(mocks.notify.mock.invocationCallOrder[0]);
+  expect(mocks.financial).toHaveBeenCalledWith(
+    "smeltp-synthetic",
+    { green: 1, cream: 0 },
+    undefined,
+    true,
+  );
+  expect(mocks.inventory).not.toHaveBeenCalled();
+  expect(mocks.voucher).not.toHaveBeenCalled();
+  expect(mocks.financial.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.notify.mock.invocationCallOrder[0],
+  );
 });
 it("does not send notifications or conversions if the shared financial commit fails", async () => {
-  selectSQLInventory(); mocks.financial.mockResolvedValue(false);
+  selectSQLInventory();
+  mocks.financial.mockResolvedValue(false);
   expect((await handleLegacyPaystackEvent(success())).status).toBe(503);
-  expect(mocks.notify).not.toHaveBeenCalled(); expect(mocks.meta).not.toHaveBeenCalled();
+  expect(mocks.notify).not.toHaveBeenCalled();
+  expect(mocks.meta).not.toHaveBeenCalled();
 });
 describe("preserved legacy payment processing", () => {
   it("keeps voucher, notification and conversion processing for valid successful payments", async () => {

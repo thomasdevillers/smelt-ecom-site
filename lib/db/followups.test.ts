@@ -280,13 +280,11 @@ describe("offline approved followup import", () => {
     // Use a future deadline independent of the test's fixed runtime clock.
     plan.records[0].leads[0].expiresAt = new Date(Date.now() + 86400000).toISOString();
     await db.update(s.followupLeads).set({ expiresAt: plan.records[0].leads[0].expiresAt });
-    await db
-      .update(s.migrationImports)
-      .set({
-        sourceHash: digest(
-          (await import("../../scripts/migration/review-custom-plan")).canonical(plan.records[0]),
-        ),
-      });
+    await db.update(s.migrationImports).set({
+      sourceHash: digest(
+        (await import("../../scripts/migration/review-custom-plan")).canonical(plan.records[0]),
+      ),
+    });
     const next = planFollowups(source.snapshots.slice(1), "newarchive", source.ownership, plan);
     await expect(applyFollowupPlan(db, next, plan as FollowupPlan)).rejects.toThrow();
     expect(

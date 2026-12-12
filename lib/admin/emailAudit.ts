@@ -55,9 +55,14 @@ const state = (receipt: { status?: string } | null | undefined): ReceiptState =>
 export async function runEmailAudit(now = Date.now()): Promise<EmailAuditReport> {
   assertEmailAuditWritable();
   const db = adminStore();
-  const ledger: Record<string, Allocation> = inventoryStore() === "postgres" ?
-    Object.fromEntries((await (await sqlInventory()).allocations()).map(row => [row.reference, row.payload])) :
-    (await db.hgetall<Record<string, Allocation>>(`smelt:preorders:v1:${stockScope()}:orders`)) ?? {};
+  const ledger: Record<string, Allocation> =
+    inventoryStore() === "postgres"
+      ? Object.fromEntries(
+          (await (await sqlInventory()).allocations()).map((row) => [row.reference, row.payload]),
+        )
+      : ((await db.hgetall<Record<string, Allocation>>(
+          `smelt:preorders:v1:${stockScope()}:orders`,
+        )) ?? {});
   const cutoff = now - GRACE_PERIOD_MS;
   const paid = Object.entries(ledger)
     .filter(([, order]) => order.status === "paid" && Date.parse(order.createdAt ?? "") <= cutoff)
