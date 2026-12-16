@@ -67,13 +67,13 @@ export async function customerCampaignPersistence(environment: "live" | "test", 
         `
 if redis.call('GET', KEYS[3]) ~= ARGV[4] then return -1 end
 if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return 0 end
-if tonumber(redis.call('GET', KEYS[2]) or '0') >= 75 then return -1 end
+if ARGV[5] ~= 'christmas_2026' and tonumber(redis.call('GET', KEYS[2]) or '0') >= 75 then return -1 end
 redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
 redis.call('INCR', KEYS[2])
 redis.call('EXPIRE', KEYS[3], 900)
 return 1`,
         [receiptsKey, `${prefix}:attempts:${day}`, `${prefix}:lock`],
-        [hash, JSON.stringify({ ...receipt, message }), day, lock],
+        [hash, JSON.stringify({ ...receipt, message }), day, lock, campaign],
       );
     },
     settle: async (hash: string, receipt: CustomerCampaignReceipt) => {

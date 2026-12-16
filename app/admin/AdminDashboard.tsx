@@ -1,4 +1,5 @@
 "use client";
+import Smeltmas from "./Smeltmas";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { OrdersPage } from "@/lib/admin/types";
@@ -300,6 +301,7 @@ export default function AdminDashboard() {
           </section>
         ) : (
           <>
+            <Smeltmas />
             <section className={styles.heading}>
               <div>
                 <span className={styles.eyebrow}>{sectionCopy.eyebrow}</span>

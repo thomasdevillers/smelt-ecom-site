@@ -17,9 +17,10 @@ export interface OrderAttribution {
   firstTouch: AttributionTouch;
   lastTouch: AttributionTouch;
 }
-export type AttributionChannel = "meta" | "organic" | "unrecorded";
+export type AttributionChannel = "meta" | "email" | "organic" | "unrecorded";
 export const CHANNEL_LABELS: Record<AttributionChannel, string> = {
   meta: "Meta",
+  email: "Email",
   organic: "Organic",
   unrecorded: "Not recorded",
 };
@@ -144,7 +145,7 @@ export function attributionChannel(touch?: AttributionTouch | null): Attribution
     ["paid_social", "paidsocial", "cpc", "ppc", "paid", "cpm", "display"].includes(medium)
   )
     return "meta";
-  // The store uses Organic as its simple bucket for everything without a Meta ad tag.
+  if (medium === "email") return "email";
   return "organic";
 }
 export function attributionLabel(touch?: AttributionTouch | null) {

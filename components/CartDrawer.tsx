@@ -1,4 +1,5 @@
 "use client";
+import { Seasonal, Holly } from "./Smeltmas";
 import PreorderNotice from "@/components/PreorderNotice";
 import Link from "next/link";
 import Image from "next/image";
@@ -95,7 +96,14 @@ export default function CartDrawer() {
         inert={!isOpen}
       >
         <div className={styles.head}>
-          <span className={styles.title}>Your bag · {count}</span>
+          <span className={styles.title}>
+            Your bag · {count}
+            <Seasonal>
+              <span className={styles.sprig} key={count}>
+                <Holly />
+              </span>
+            </Seasonal>
+          </span>
           <button className={styles.close} onClick={closeCart} aria-label="Close bag">
             ✕
           </button>
@@ -168,9 +176,13 @@ export default function CartDrawer() {
                 </p>
               )}
               <div className={styles.shipMsg}>
-                {freeShip
-                  ? "You've unlocked free shipping. Warm regards."
-                  : "Add a second hat in either colour for free delivery."}
+                {freeShip ? (
+                  "You've unlocked free shipping. Warm regards."
+                ) : (
+                  <Seasonal otherwise="Add a second hat in either colour for free delivery.">
+                    One more hat and delivery’s on us. Christmas shopping, sorted.
+                  </Seasonal>
+                )}
               </div>
               <div
                 className={styles.shipBar}

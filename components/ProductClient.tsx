@@ -1,4 +1,5 @@
 "use client";
+import { Cutoff, Seasonal } from "./Smeltmas";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ProductGallery from "@/components/ProductGallery";
@@ -199,6 +200,7 @@ export default function ProductClient({
           ) : (
             <div className={styles.price}>{formatMoney(BASE_PRICE)}</div>
           )}
+          <Cutoff />
           {process.env.NEXT_PUBLIC_ASK_HAT_ENABLED !== "false" && (
             <div className={styles.productAssistant}>
               <AskAboutHat />
@@ -237,6 +239,24 @@ export default function ProductClient({
                       ? `${formatMoney(BASE_PRICE)} · ${singleDelivery ? `${formatMoney(singleDelivery)} delivery` : "Free delivery"}`
                       : "Free delivery"}
                   </small>
+                  <Seasonal>
+                    <small
+                      style={{
+                        color: "var(--terracotta-text)",
+                        font: "700 19px/1.1 var(--font-caveat)",
+                      }}
+                    >
+                      {
+                        [
+                          "",
+                          "A little something for someone special",
+                          "One for you, one for them",
+                          "For the sauna crew",
+                          "Christmas shopping, sorted",
+                        ][qty]
+                      }
+                    </small>
+                  </Seasonal>
                 </span>
                 <b>
                   {formatMoney(qty === 1 ? BASE_PRICE + singleDelivery : bundleSubtotal(qty))} total

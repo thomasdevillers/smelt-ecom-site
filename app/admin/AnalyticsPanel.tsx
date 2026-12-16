@@ -419,18 +419,18 @@ export default function AnalyticsPanel({ onExpired }: { onExpired: () => void })
           <section className={styles.channelSection} aria-labelledby="channels-title">
             <div className={styles.sectionIntro}>
               <span>CONVERSION SOURCES</span>
-              <h2 id="channels-title">Meta or Organic.</h2>
+              <h2 id="channels-title">Orders by channel.</h2>
               <p>
-                Meta means a tagged Meta ad visit in the 30 days before checkout. Organic includes
-                all other visits, including direct. Older orders without tracking appear as Not
-                recorded.
+                Tagged Meta ads take priority for 30 days. Email includes purchases from tagged
+                email links. Organic covers other tracked visits, including direct traffic.
+                Orders without tracking appear as Not recorded.
               </p>
             </div>
             {data.current.channels.length ? (
               <div className={styles.channelTableWrap}>
                 <table className={styles.channelTable}>
                   <caption className={styles.channelCaption}>
-                    Paid orders and revenue from Meta or Organic
+                    Paid orders and revenue by channel
                   </caption>
                   <thead>
                     <tr>

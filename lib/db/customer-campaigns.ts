@@ -78,7 +78,7 @@ export function customerCampaignDomain(
           .select()
           .from(s.customerCampaignAttempts)
           .where(attemptsWhere(day));
-        if ((counter?.attempts ?? 0) >= 75) return -1;
+        if (campaign !== "christmas_2026" && (counter?.attempts ?? 0) >= 75) return -1;
         await tx.insert(s.customerCampaignReceipts).values({
           environment,
           campaign,

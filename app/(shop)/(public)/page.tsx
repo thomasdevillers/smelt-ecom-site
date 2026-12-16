@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Seasonal, GiftTag, Postcard } from "@/components/Smeltmas";
 import Hero from "@/components/Hero";
 import FounderStory from "@/components/FounderStory";
 import Button from "@/components/ui/Button";
@@ -61,15 +62,18 @@ export default function Home() {
           <div>
             <SectionLabel>02 / The collection (all two of them)</SectionLabel>
             <h2 id="collection-title" className={styles.h2}>
-              Same hat.
+              <Seasonal otherwise="Same hat.">One for them.</Seasonal>
               <br />
-              Your kind of colour.
+              <Seasonal otherwise="Your kind of colour.">One for you.</Seasonal>
             </h2>
           </div>
           <p>
             Forest Green or Natural Cream.
             <br />
-            One size fits most heads. Both feel at home in the heat.
+            One size fits most heads.{" "}
+            <Seasonal otherwise="Both feel at home in the heat.">
+              Free delivery on two or more hats.
+            </Seasonal>
           </p>
         </div>
         <div className={styles.colourways}>
@@ -82,6 +86,7 @@ export default function Home() {
                 className={`${styles.colourway} ${colour === "green" ? styles.green : styles.cream}`}
               >
                 <div className={styles.hatStage}>
+                  <GiftTag label={colour === "green" ? "For them" : "For you"} />
                   <Image
                     src={`/images/product-gallery-${colour}front.webp`}
                     alt={`${variant.name} Smelt wool felt sauna hat, embroidered with Smelt on the front`}
@@ -109,11 +114,15 @@ export default function Home() {
           })}
         </div>
         <Link href="/product?order=bundle" className={styles.textLink}>
-          Sauna with company? Explore the bundles <span aria-hidden="true">→</span>
+          <Seasonal otherwise="Sauna with company? Explore the bundles">
+            Shop Christmas bundles
+          </Seasonal>{" "}
+          <span aria-hidden="true">→</span>
         </Link>
       </section>
 
       <FounderStory />
+      <Postcard />
 
       <section className={styles.closing} aria-labelledby="closing-title">
         <SectionLabel tone="peach">Make it part of your ritual</SectionLabel>

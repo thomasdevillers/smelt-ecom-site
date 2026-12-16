@@ -8,6 +8,7 @@ import {
   customerThankYouAudience,
   type CompletedCustomerOrder,
 } from "../lib/customerThankYouAudience";
+import { christmasCutoffEmail } from "../lib/emails/christmasCutoff";
 import { customerThankYouEmail } from "../lib/emails/customerThankYou";
 import {
   assertCustomerCampaignWritable,
@@ -17,14 +18,18 @@ import type { CustomerCampaignReceipt as Receipt } from "../lib/customerCampaign
 import { cartEmailSuppression } from "../lib/cartEmailSequence";
 
 const SITE = "https://www.saunahat.co.za";
-const DIRECTORY = ".local/customer-thank-you";
-const PREFIX = "smelt:customer-thank-you:v1:live:smelt100";
+const christmas = process.argv.slice(2).includes("--christmas-2026");
+const DIRECTORY = christmas ? ".local/christmas-cutoff" : ".local/customer-thank-you";
+const campaignName = christmas ? "christmas_2026" : "smelt100";
+const PREFIX = `smelt:customer-thank-you:v1:live:${campaignName}`;
 const DAILY_LIMIT = 75;
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.some((arg) => arg !== "--send"))
-    throw new Error("Usage: tsx --env-file=.env.local scripts/send-customer-thank-you.ts [--send]");
+  if (args.some((arg) => arg !== "--send" && arg !== "--christmas-2026"))
+    throw new Error(
+      "Usage: tsx --env-file=.env.local scripts/send-customer-thank-you.ts [--christmas-2026] [--send]",
+    );
   const sending = args.includes("--send");
   assertCustomerCampaignWritable();
   const { RESEND_API_KEY: apiKey, ORDER_FROM_EMAIL: from, ADMIN_PASSWORD: password } = process.env;
@@ -33,7 +38,7 @@ async function main() {
   // Production secrets are not printed or copied into the campaign log. The live
   // order API selects the authoritative order store; a local test Paystack key
   // must never select buyers. Campaign receipts follow their independent store.
-  const production = parseEnv(await readFile(`${DIRECTORY}/production.env`, "utf8"));
+  const production = parseEnv(await readFile(".local/customer-thank-you/production.env", "utf8"));
   for (const name of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]) {
     if (!production[name] || production[name] === "[SENSITIVE]")
       throw new Error(`Production ${name} is unavailable.`);
@@ -41,7 +46,7 @@ async function main() {
   }
   process.env.SITE_URL = "https://saunahat.co.za";
   const db = adminStore();
-  const campaign = await customerCampaignPersistence("live", "smelt100");
+  const campaign = await customerCampaignPersistence("live", campaignName);
   const resend = new Resend(apiKey);
   await mkdir(DIRECTORY, { recursive: true, mode: 0o700 });
   const login = await fetch(`${SITE}/api/admin/session`, {
@@ -90,9 +95,13 @@ async function main() {
     const records = await campaign.receipts();
     const suppressed = new Set<string>();
     // Respect previous cart-email opt-outs, including withdrawals before purchase.
-    for (const customer of customers) {
-      const optOut = await cartEmailSuppression(customer.email, "live");
-      if (optOut) suppressed.add(customer.email);
+    for (let i = 0; i < customers.length; i += 3) {
+      await Promise.all(
+        customers.slice(i, i + 3).map(async (customer) => {
+          const optOut = await cartEmailSuppression(customer.email, "live");
+          if (optOut) suppressed.add(customer.email);
+        }),
+      );
     }
     // Count the last 24 hours conservatively, rather than assuming a quota reset.
     // Also omit recipients with recorded hard bounces, complaints or suppression.
@@ -115,18 +124,34 @@ async function main() {
       if (!after || page === 99) throw new Error("Cannot verify complete email history.");
       await delay(650);
     }
+    const audiencePath = DIRECTORY + "/approved-audience.json";
+    let approved: string[] | undefined;
+    if (christmas) {
+      try {
+        approved = JSON.parse(await readFile(audiencePath, "utf8"));
+        if (!Array.isArray(approved)) throw new Error("Invalid campaign audience");
+      } catch (error) {
+        if (sending || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        approved = customers.map((c) => digest(c.email));
+        await writeFile(audiencePath, JSON.stringify(approved), { flag: "wx", mode: 0o600 });
+      }
+    }
+    if (christmas) suppressed.add("panoussis@mweb.co.za");
     const pending = customers.filter(
-      (customer) => !suppressed.has(customer.email) && !records[digest(customer.email)],
+      (customer) =>
+        (!approved || approved.includes(digest(customer.email))) &&
+        !suppressed.has(customer.email) &&
+        !records[digest(customer.email)],
     );
     const day = new Date().toISOString().slice(0, 10);
     const usedToday = await campaign.attempts(day);
-    // Leave at least five sends for ordinary store mail, in addition to the
+    // For the original coupon campaign only, leave at least five sends for ordinary store mail, in addition to the
     // campaign's own hard cap of 75. Provider quota errors stop the run.
     const availableToday = Math.max(0, Math.min(DAILY_LIMIT - usedToday, 100 - last24h - 5));
-    const selected = pending.slice(0, availableToday);
-    const coupon = (await api("coupons")).coupons?.find(
-      (item: { code: string }) => item.code === "SMELT100",
-    );
+    const selected = christmas ? pending : pending.slice(0, availableToday);
+    const coupon = christmas
+      ? undefined
+      : (await api("coupons")).coupons?.find((item: { code: string }) => item.code === "SMELT100");
     const summary = {
       campaign: PREFIX,
       preparedAt: new Date().toISOString(),
@@ -166,7 +191,7 @@ async function main() {
     });
     console.log(JSON.stringify(summary, null, 2));
     if (!sending) return;
-    if (!summary.couponReady)
+    if (!christmas && !summary.couponReady)
       throw new Error(
         "No emails sent: live SMELT100 must be active, R100 off, minimum 2 hats, with uses available. Create it and deploy the minimum-hat support before sending.",
       );
@@ -175,28 +200,42 @@ async function main() {
     locked = (await db.set(`${PREFIX}:lock`, lockToken, { nx: true, ex: 900 })) === "OK";
     if (!locked) throw new Error("Another campaign run is active; no emails sent.");
     let accepted = 0;
-    for (const customer of selected) {
+    let writes = Promise.resolve();
+    function saveLog() {
+      writes = writes.then(() =>
+        writeFile(`${DIRECTORY}/send-log.json`, JSON.stringify(records, null, 2), { mode: 0o600 }),
+      );
+      return writes;
+    }
+    const sendOne = async (customer: (typeof selected)[number]) => {
       if (new Date().toISOString().slice(0, 10) !== day)
         throw new Error("Date changed; stop and recheck quota.");
+      if (christmas && Date.now() >= Date.parse("2026-12-21T00:00:00+02:00"))
+        throw new Error("Christmas cutoff reached");
       const hash = digest(customer.email);
       // Recheck completion and suppression immediately before freezing a send.
       const liveCompleted = await completedOrders(customer.email);
       if (
         !liveCompleted.some(
           (order) =>
-            order.email === customer.email && customer.references.includes(order.reference),
+            order.email.trim().toLowerCase() === customer.email &&
+            customer.references.includes(order.reference),
         )
       )
-        continue;
-      if (await cartEmailSuppression(customer.email, "live")) continue;
-      const message = customerThankYouEmail(customer.name);
-      // Keep the hand-typed appearance while giving buyers an explicit opt-out.
-      const optOut = "Prefer not to receive emails like this? Reply 'unsubscribe'.";
-      message.text += `\n\n${optOut}`;
-      message.html = message.html.replace(
-        "</body>",
-        `<p style="margin:0 0 16px;">${optOut}</p></body>`,
-      );
+        return;
+      if (await cartEmailSuppression(customer.email, "live")) return;
+      const message = christmas
+        ? christmasCutoffEmail(/[@<>]|https?:/i.test(customer.name) ? "there" : customer.name)
+        : customerThankYouEmail(customer.name);
+      if (!christmas) {
+        // Keep the hand-typed appearance while giving buyers an explicit opt-out.
+        const optOut = "Prefer not to receive emails like this? Reply 'unsubscribe'.";
+        message.text += `\n\n${optOut}`;
+        message.html = message.html.replace(
+          "</body>",
+          `<p style="margin:0 0 16px;">${optOut}</p></body>`,
+        );
+      }
       const receipt: Receipt = {
         email: customer.email,
         references: customer.references,
@@ -209,11 +248,9 @@ async function main() {
       const claimed = await campaign.claim(hash, receipt, message, day, lockToken);
       if (claimed === -1)
         throw new Error("Campaign daily limit reached or lock lost; stopped safely.");
-      if (claimed !== 1) continue;
+      if (claimed !== 1) return;
       records[hash] = receipt;
-      await writeFile(`${DIRECTORY}/send-log.json`, JSON.stringify(records, null, 2), {
-        mode: 0o600,
-      });
+      await saveLog();
       const result = await resend.emails.send(
         { from, to: customer.email, replyTo: from.match(/<([^>]+)>/)?.[1] || from, ...message },
         { idempotencyKey: receipt.idempotencyKey },
@@ -222,26 +259,28 @@ async function main() {
         receipt.status = "rejected";
         receipt.error = result.error?.message || "No email ID returned; reconcile before retrying";
         await campaign.settle(hash, receipt);
-        await writeFile(`${DIRECTORY}/send-log.json`, JSON.stringify(records, null, 2), {
-          mode: 0o600,
-        });
+        await saveLog();
         throw new Error(`Stopped after ${accepted} accepted emails: ${receipt.error}`);
       }
       receipt.status = "accepted";
       receipt.emailId = result.data.id;
       receipt.acceptedAt = new Date().toISOString();
       await campaign.settle(hash, receipt);
-      await writeFile(`${DIRECTORY}/send-log.json`, JSON.stringify(records, null, 2), {
-        mode: 0o600,
-      });
+      await saveLog();
       accepted++;
       console.log(
         `Accepted ${accepted}/${selected.length}; recipient ${hash.slice(0, 12)}; message ${result.data.id}`,
       );
       await delay(700);
+    };
+
+    const size = christmas ? 3 : 1;
+    for (let i = 0; i < selected.length; i += size) {
+      const results = await Promise.allSettled(selected.slice(i, i + size).map(sendOne));
+      for (const result of results) if (result.status === "rejected") throw result.reason;
     }
     console.log(
-      `Batch finished: ${accepted} accepted. Recipients are recorded in the selected durable store and ${DIRECTORY}/send-log.json. Tomorrow requires a new explicit run.`,
+      `Batch finished: ${accepted} accepted. Recipients are recorded in the selected durable store and ${DIRECTORY}/send-log.json.`,
     );
   } finally {
     if (locked)
