@@ -1,5 +1,6 @@
 "use client";
 
+import { GiftTag, useSmeltmas } from "./Smeltmas";
 import Image from "next/image";
 import { useState } from "react";
 import { COLOURS, PRODUCT, type Colour } from "@/lib/product";
@@ -12,6 +13,7 @@ export default function ProductGallery({
   colour: Colour;
   onColourChange: (colour: Colour) => void;
 }) {
+  const { enabled } = useSmeltmas();
   const [selected, setSelected] = useState(0);
   const variant = PRODUCT.variants[colour];
   const media = [
@@ -66,7 +68,44 @@ export default function ProductGallery({
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.main}>
+      <div className={styles.main} data-gift={enabled && !active.lifestyle ? colour : undefined}>
+        {enabled && !active.lifestyle && (
+          <>
+            <svg aria-hidden="true" className={styles.ornaments} viewBox="0 0 400 400" fill="none">
+              <g stroke="#91652d" strokeWidth="1.3">
+                <path d="M42 0v75M88 0v38M126 0v55" />
+                <path d="M37 73h10v8H37zM84 37h8v6h-8z" fill="#dca847" />
+              </g>
+              <circle cx="42" cy="100" r="21" fill="#b83232" />
+              <path d="M23 94q19 9 38 0M23 105q19 9 38 0" stroke="#fbefce" strokeWidth="2.5" />
+              <circle cx="88" cy="56" r="14" fill="#dba545" />
+              <path
+                d="M88 43v26M88 43q-15 14 0 26M88 43q15 14 0 26"
+                stroke="#fff3c9"
+                strokeWidth="1.6"
+              />
+              <path d="M126 51l4 9 10 1-8 7 2 10-8-5-9 5 2-10-8-7 11-1Z" fill="#b83232" />
+              <g stroke="#cc922c" strokeLinecap="round" strokeWidth="2">
+                {[
+                  [41, 212, 1],
+                  [80, 151, 0.6],
+                  [342, 144, 1],
+                  [367, 235, 0.55],
+                  [329, 351, 0.75],
+                  [58, 299, 0.65],
+                ].map(([x, y, k]) => (
+                  <path
+                    key={x}
+                    transform={`translate(${x} ${y}) scale(${k})`}
+                    d="M0 -10V10M-9 0H9M-5 -5L5 5M-5 5L5 -5"
+                  />
+                ))}
+              </g>
+            </svg>
+            <GiftTag label="For you" />
+          </>
+        )}
+
         <Image
           key={`${active.id}-${active.src}`}
           src={active.src}

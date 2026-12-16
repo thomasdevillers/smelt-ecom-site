@@ -485,3 +485,27 @@
   outline: 3px solid var(--terracotta);
   outline-offset: 2px;
 }
+
+.giftLine {
+  font: 700 clamp(23px, 2.3vw, 33px)/1.15 var(--font-caveat);
+  color: var(--terracotta-text);
+  margin: 0 0 10px;
+}
+.page[data-smeltmas] .purchaseCardOn {
+  background: var(--paper-warm);
+  border-color: var(--terracotta);
+  box-shadow: inset 0 0 0 1px var(--terracotta);
+}
+.page[data-smeltmas] .purchaseCard input {
+  accent-color: var(--terracotta);
+}
+.page[data-smeltmas] .purchaseCardOn::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: 6px;
+  width: 3px;
+  background: repeating-linear-gradient(145deg, var(--terracotta) 0 5px, transparent 5px 9px);
+  border-radius: 3px;
+}

@@ -75,7 +75,7 @@ export function StoreTheme({
             {failed && <a href="/admin">Sign in again</a>}
           </div>
         )}
-        {state.snow && path === "/" && (
+        {state.snow && (path === "/" || path === "/product") && (
           <div className={s.snow} aria-hidden="true">
             {Array.from({ length: 16 }, (_, i) => (
               <span

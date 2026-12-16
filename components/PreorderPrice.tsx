@@ -1,5 +1,6 @@
 "use client";
 
+import { Holly, useSmeltmas } from "./Smeltmas";
 import { useEffect, useState } from "react";
 import {
   countdownParts,
@@ -13,6 +14,7 @@ import { formatMoney } from "@/lib/pricing";
 import styles from "./PreorderPrice.module.css";
 
 export default function PreorderPrice() {
+  const { enabled } = useSmeltmas();
   const [parts, setParts] = useState<number[] | null>(null);
   useEffect(() => {
     const tick = () => setParts(countdownParts(Date.now()));
@@ -24,8 +26,13 @@ export default function PreorderPrice() {
     };
   }, []);
   return (
-    <section className={styles.card} aria-label="Pre-order price and shipping date">
+    <section
+      className={styles.card}
+      data-smeltmas={enabled || undefined}
+      aria-label="Pre-order price and shipping date"
+    >
       <div className={styles.priceBlock}>
+        {enabled && <Holly />}
         <span className={styles.eyebrow}>Sold out again · Pre-orders open</span>
         <div className={styles.price}>
           {formatMoney(PREORDER_PRICE)}

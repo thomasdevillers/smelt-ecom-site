@@ -1,5 +1,5 @@
 "use client";
-import { Cutoff, Seasonal } from "./Smeltmas";
+import { Cutoff, Seasonal, useSmeltmas } from "./Smeltmas";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ProductGallery from "@/components/ProductGallery";
@@ -133,6 +133,7 @@ export default function ProductClient({
     : !isBundle && stock?.[colour] === 0
       ? "Out of stock"
       : "Not enough stock";
+  const { enabled: festive } = useSmeltmas();
   const addLabel = isPreorder
     ? isBundle
       ? `Pre-order ${quantity} hats`
@@ -157,7 +158,7 @@ export default function ProductClient({
   }, []);
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-smeltmas={festive || undefined}>
       <Suspense fallback={null}>
         <ProductLinkSelection onSelect={selectFromLink} />
       </Suspense>
@@ -165,8 +166,13 @@ export default function ProductClient({
         <ProductGallery key={colour} colour={colour} onColourChange={setColour} />
 
         <div className={styles.info}>
-          <SectionLabel>The collection (all two of them)</SectionLabel>
+          <SectionLabel>
+            {festive ? "✳ Merry Smeltmas · Cape Town" : "The collection (all two of them)"}
+          </SectionLabel>
           <h1 className={styles.h1}>{PRODUCT.name}</h1>
+          <Seasonal>
+            <p className={styles.giftLine}>For your favourite sauna person.</p>
+          </Seasonal>
           <ProductReviewSummary summary={reviewData?.summary ?? null} />
           <ul className={styles.benefits} aria-label="Sauna hat benefits" role="list">
             {[
@@ -208,7 +214,9 @@ export default function ProductClient({
           )}
 
           <fieldset className={styles.purchaseOptions}>
-            <legend className={styles.optLabel}>Choose your order</legend>
+            <legend className={styles.optLabel}>
+              {festive ? "Choose your Christmas gifts" : "Choose your order"}
+            </legend>
             {PURCHASE_QUANTITIES.map((qty) => (
               <label
                 key={qty}
