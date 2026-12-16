@@ -18,8 +18,9 @@ describe("December pre-order campaign", () => {
     expect(countdownParts(Date.parse("2026-12-21T22:00:00Z"))).toEqual([0, 0, 0, 0]);
     expect(countdownParts(Date.parse("2026-12-23T10:00:00Z"))).toEqual([0, 0, 0, 0]);
   });
-  it("preserves the live R550 December offer without advertising a nonexistent saving", () => {
-    expect(PREORDER_MODE).toBe(true);
+  it("sells received stock at R550 and preserves the December pre-order promise", async () => {
+    expect(PREORDER_MODE).toBe(false);
+    expect((await import("./pricing")).BASE_PRICE).toBe(550);
     expect(PREORDER_PRICE).toBe(550);
     expect(PREORDER_DATE_LABEL).toBe("22 December 2026");
     expect(PREORDER_SAVING).toBe(0);

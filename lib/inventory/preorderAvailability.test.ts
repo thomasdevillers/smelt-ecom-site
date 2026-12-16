@@ -20,9 +20,12 @@ afterEach(() => {
   sales.preorder = true;
 });
 describe("manual pre-order availability", () => {
-  it("exposes received stock and closes pre-orders in normal sales mode", async () => {
+  it.each([
+    [0, 0],
+    [98, 100],
+  ])("sells physical stock in normal mode with quota %i/%i", async (green, cream) => {
     sales.preorder = false;
-    mocks.eval.mockResolvedValueOnce(1).mockResolvedValueOnce([16, 29, 98, 100]);
+    mocks.eval.mockResolvedValueOnce(1).mockResolvedValueOnce([16, 29, green, cream]);
     expect(await getAvailability()).toMatchObject({
       green: 16,
       cream: 29,

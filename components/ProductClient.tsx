@@ -12,6 +12,7 @@ import type { PublishedReviews } from "@/lib/reviews";
 import type { Availability } from "@/lib/inventory/preorders";
 import RestockSignup from "@/components/RestockSignup";
 import AskAboutHat from "@/components/AskAboutHat";
+import StarMark from "@/components/ui/StarMark";
 import SectionLabel from "@/components/ui/SectionLabel";
 import { COLOURS, PRODUCT, type Colour } from "@/lib/product";
 import {
@@ -167,7 +168,13 @@ export default function ProductClient({
 
         <div className={styles.info}>
           <SectionLabel>
-            {festive ? "✳ Merry Smeltmas · Cape Town" : "The collection (all two of them)"}
+            {festive ? (
+              <>
+                <StarMark size={12} /> Merry Smeltmas · Cape Town
+              </>
+            ) : (
+              "The collection (all two of them)"
+            )}
           </SectionLabel>
           <h1 className={styles.h1}>{PRODUCT.name}</h1>
           <Seasonal>

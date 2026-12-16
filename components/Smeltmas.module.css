@@ -83,19 +83,27 @@ a:hover > .hat {
   pointer-events: none;
   overflow: hidden;
   z-index: 4;
-  color: white;
 }
 .snow span {
   position: absolute;
   top: -32px;
   animation: fall linear infinite;
-  font-size: 21px;
-  text-shadow: 0 0 3px #0e3b2a40;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 3px #ffffffba, 0 1px 3px #634c322b;
   opacity: 0.85;
 }
 .snow span:nth-child(3n + 1) {
-  color: var(--gold);
-  font-size: 14px;
+  width: 6px;
+  height: 6px;
+  filter: blur(0.6px);
+}
+.snow span:nth-child(3n) {
+  width: 3px;
+  height: 3px;
+  opacity: 0.65;
 }
 @keyframes fall {
   0% {
@@ -187,11 +195,9 @@ a:hover > .hat {
   letter-spacing: 1px;
 }
 @media (max-width: 650px) {
-  .snow span:nth-child(even) {
+  .snow span:nth-child(4n + 2),
+  .snow span:nth-child(4n + 3) {
     display: none;
-  }
-  .snow span:nth-child(3n) {
-    left: 2% !important;
   }
   .lights {
     height: 31px;

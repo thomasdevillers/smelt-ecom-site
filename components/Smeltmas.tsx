@@ -9,6 +9,7 @@ import {
   type ThemeSettings,
 } from "@/lib/smeltmas";
 import { api } from "@/lib/admin/client";
+import StarMark from "./ui/StarMark";
 import s from "./Smeltmas.module.css";
 
 const Theme = createContext(season(defaultTheme, 0));
@@ -85,9 +86,7 @@ export function StoreTheme({
                   animationDelay: -i * 3.7 + "s",
                   animationDuration: 11 + (i % 7) + "s",
                 }}
-              >
-                {i % 3 ? "•" : "✳"}
-              </span>
+              />
             ))}
           </div>
         )}
@@ -191,7 +190,8 @@ export function Postcard() {
     <Seasonal>
       <section className={s.card}>
         <div className={s.stamp} aria-hidden="true">
-          ✳<small>CAPE TOWN</small>
+          <StarMark size={28} />
+          <small>CAPE TOWN</small>
         </div>
         <h2>Merry Smeltmas!</h2>
         <p>
