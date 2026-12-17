@@ -1,4 +1,4 @@
-import { Seasonal, Cutoff, Holly } from "./Smeltmas";
+import { Seasonal, Holly } from "./Smeltmas";
 import Image from "next/image";
 import Button from "./ui/Button";
 import styles from "./Hero.module.css";
@@ -36,7 +36,6 @@ export default function Hero() {
             <span aria-hidden="true">→</span>
           </Button>
         </div>
-        <Cutoff />
       </div>
       <figure className={styles.scene}>
         <Image

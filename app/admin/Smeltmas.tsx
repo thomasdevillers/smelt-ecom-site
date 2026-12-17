@@ -84,7 +84,6 @@ export default function Smeltmas() {
       </div>
       <p>
         {busy ? "Saving…" : "Changes save immediately."} Preview lasts 30 minutes in this browser.
-        Christmas delivery messaging ends at midnight as 21 December 2026 begins (SAST).
       </p>
       {error && <p role="alert">{error}</p>}
     </details>

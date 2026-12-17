@@ -4,7 +4,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   defaultTheme,
   season,
-  deliveryCutoff,
   seasonEnd,
   type ThemeSettings,
 } from "@/lib/smeltmas";
@@ -45,8 +44,8 @@ export function StoreTheme({
       clearTimeout(timer);
       const current = Date.now();
       setTime(current);
-      const next = [deliveryCutoff, seasonEnd].find((date) => date > current);
-      if (next) timer = setTimeout(sync, Math.min(next - current, 2147483647));
+      const remaining = seasonEnd - current;
+      if (remaining > 0) timer = setTimeout(sync, Math.min(remaining, 2147483647));
     }
     sync();
     window.addEventListener("pageshow", sync);
@@ -95,12 +94,6 @@ export function StoreTheme({
     </Theme.Provider>
   );
 }
-export function Cutoff() {
-  return useSmeltmas().delivery ? (
-    <p className={s.cutoff}>Order before 21 December for delivery before Christmas.</p>
-  ) : null;
-}
-
 export function Lights() {
   const path = usePathname();
   if (!useSmeltmas().enabled || path.startsWith("/checkout")) return null;

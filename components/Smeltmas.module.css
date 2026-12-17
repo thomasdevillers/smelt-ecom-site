@@ -23,14 +23,6 @@
   padding: 6px 12px;
   cursor: pointer;
 }
-.cutoff {
-  font-weight: 600;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--terracotta-text);
-  max-width: 360px;
-  margin: 16px 0;
-}
 .lights {
   height: 38px;
   display: flex;

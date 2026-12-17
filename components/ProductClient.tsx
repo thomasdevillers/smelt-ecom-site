@@ -1,5 +1,5 @@
 "use client";
-import { Cutoff, Seasonal, useSmeltmas } from "./Smeltmas";
+import { Seasonal, useSmeltmas } from "./Smeltmas";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ProductGallery from "@/components/ProductGallery";
@@ -213,7 +213,6 @@ export default function ProductClient({
           ) : (
             <div className={styles.price}>{formatMoney(BASE_PRICE)}</div>
           )}
-          <Cutoff />
           {process.env.NEXT_PUBLIC_ASK_HAT_ENABLED !== "false" && (
             <div className={styles.productAssistant}>
               <AskAboutHat />
