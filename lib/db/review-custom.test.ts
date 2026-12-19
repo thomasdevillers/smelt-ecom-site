@@ -396,7 +396,7 @@ describe("custom design records with unchanged R2 calls", () => {
       contentType: "image/svg+xml",
       size: 100,
     });
-    expect(upload.key).toMatch(new RegExp(`^custom-hats/test/${request.id}/`));
+    expect(upload.key.startsWith(`custom-hats/test/${request.id}/`)).toBe(true);
     const first = await submitCustomHatRequest(request.token, design(upload.key));
     const second = await submitCustomHatRequest(request.token, {
       ...design(upload.key),
